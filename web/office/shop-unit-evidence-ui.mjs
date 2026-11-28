@@ -53,7 +53,12 @@ if(month&&financeButton&&financeStatus){
    if(good){
     const rows=sadFinancialRows(m,d);
     financeStatus.textContent='Заказов в доставках Сада: '+d.orders+'; найдено в отчёте доходов: '+d.matched+'; без совпадения: '+d.unmatched+'; с несколькими доставленными SKU: '+d.multiSku+'. '+(rows?'Однозначный состав подтверждён по '+d.incomeEvidence.matchedOrders+' заказам; доход подтверждён по '+d.incomeEvidence.verifiedSkuCount+' SKU.':'Полный состав заказов не подтверждён.');
-    if(rows)window.dispatchEvent(new CustomEvent('sad-income-verified',{detail:d}));
+    if(rows){
+     const reasons=d.incomeEvidence.blockedReasons||{},labels={composition:'состав',shop:'магазин',quantity:'количество',margin:'доход',returns:'возвраты'};
+     const details=Object.entries(labels).filter(([k])=>Number.isSafeInteger(reasons[k])&&reasons[k]>0).map(([k,label])=>label+': '+reasons[k]);
+     if(details.length)financeStatus.textContent+=' Не прошли проверку: '+details.join('; ')+'.';
+     window.dispatchEvent(new CustomEvent('sad-income-verified',{detail:d}));
+    }
     return;
    }
    const allowed=['orders_registry_not_ready','sad_realization_registry_not_ready','orders_archive_unavailable','sad_archive_unavailable','orders_archive_not_verified','sad_archive_not_verified','report_registry_changed','order_ledger_coverage_invalid','review_source_unavailable'];
