@@ -1,6 +1,7 @@
 import {json,verifyYandexOwner} from './finance-source.js';
 import {onRequestGet as auditReport} from './report-audit.js';
-import {sadOrderReview} from '../../../web/office/shop-unit-evidence.mjs';
+import {sadOrderReview,sadSkuIncomeEvidence} from '../../../web/office/shop-unit-evidence.mjs';
+import {buildYandexSafeSkuEvidence} from '../../../web/office/yandex-realization-cost-evidence.mjs';
 const SQL="SELECT month,scope,report_type,report_id,status FROM yandex_finance_report_jobs WHERE month=? AND ((scope='all' AND report_type='orders') OR (scope='149082506' AND report_type='realization')) LIMIT 3";
 const idRule=/^[a-zA-Z0-9_-]{1,255}$/;
 export function createSadOrderReviewHandler({audit=auditReport,authorize=verifyYandexOwner,now=Date.now}={}){
@@ -29,7 +30,12 @@ export function createSadOrderReviewHandler({audit=auditReport,authorize=verifyY
  const jobs={code:'yandex_report_jobs_saved',readOnly:true,jobs:selected.map(x=>({month:x.month,scope:x.scope,reportType:x.report_type,status:x.status}))};
  const result=sadOrderReview(month,jobs,orders,realization);
  if(!result)return unavailable('order_ledger_coverage_invalid');
- return json(200,{code:'sad_order_review',month,campaignId:149082506,readOnly:true,changedRecords:0,...result});
+ let incomeEvidence=null;
+ try{
+  const qty=buildYandexSafeSkuEvidence({month,rows:[]},{149082506:realization});
+  if(!qty.issues.length)incomeEvidence=sadSkuIncomeEvidence(month,orders,realization,qty.rows);
+ }catch{/* Preserve the already verified order coverage. */}
+ return json(200,{code:'sad_order_review',month,campaignId:149082506,readOnly:true,changedRecords:0,...result,incomeEvidence});
  }catch{return unavailable('review_source_unavailable',503);}
  };
 }

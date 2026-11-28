@@ -269,7 +269,17 @@ export function describeYandexReportSheets(files){
   // The direct finance endpoint returns aggregate totals, never these IDs.
   const orderIdOf=v=>Number.isSafeInteger(v)&&v>0?String(v):
    typeof v==='string'&&/^\d{1,20}$/.test(v)?v:null;
-  const marginOrderLedger=[],deliveryOrderLedger=[];
+  const marginOrderLedger=[],deliveryOrderLedger=[],orderCompositionLedger=[];
+  // The documented transactions sheet can repeat payment data. Keep every
+  // row; downstream must reject ambiguous duplicate item rows, not sum them.
+  if(name==='orders_and_offers_transactions.json'&&rows.length<=2000){
+   for(const row of rows)orderCompositionLedger.push({
+    orderId:orderIdOf(row?.orderId),partnerId:resolveYandexShop(row),
+    shopSku:typeof row?.shopSku==='string'?row.shopSku:null,
+    units:Number.isSafeInteger(row?.deliveredOrReturned)?row.deliveredOrReturned:null,
+    transferred:Number.isSafeInteger(row?.transferredForDelivery)?row.transferredForDelivery:null
+   });
+  }
   if(marginSheet){
    for(const row of rows){
     if(row?.orderId==null)continue;
@@ -282,7 +292,7 @@ export function describeYandexReportSheets(files){
      const net=toKopecks(row.incomeWithoutServices);
      const gross=toKopecks(row.sumBillingPriceOfItems);
      marginOrderLedger.push({orderId:orderIdOf(row.orderId),
-      incomeKopecks:net,grossKopecks:gross});
+      incomeKopecks:net,grossKopecks:gross,partnerId:resolveYandexShop(row)});
     }
    }
   }
@@ -300,7 +310,7 @@ export function describeYandexReportSheets(files){
   }
   sheets.push({sheet:name,rows:rows.length,fields:names,
    isOrderMarginSource:marginSheet,ordersWithIds,duplicateOrderIds,
-   marginOrderLedger,deliveryOrderLedger,
+   marginOrderLedger,deliveryOrderLedger,orderCompositionLedger,
    sumFields,quantityTotals,realizationKind,
    realizationSkuSummaries:[...realizationMap.values()],
    realizationSkuCoverage:realizationCoverage,

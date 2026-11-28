@@ -59,3 +59,51 @@ export function sadOrderReview(month,jobs,orders,realization){
  // order-level income to a SKU simply because it is the sole delivered SKU.
  return {orders:delivered.size,matched,unmatched:delivered.size-matched,multiSku:multi,skuIncomeVerified:false,netProfit:null};
 }
+
+// Income from delivered orders only. No allocation of multi-SKU order income,
+// no inference of sale units from payment rows, and no second service deduction.
+export function sadSkuIncomeEvidence(month,orders,realization,quantityRows){
+ const verified=x=>x?.code==='yandex_report_archive_audited'&&x.readOnly===true&&x.changedRecords===0&&Array.isArray(x.sheets);
+ if(!monthValid(month)||!verified(orders)||!verified(realization)||!Array.isArray(quantityRows)||quantityRows.length>500)return null;
+ const t=orders.sheets.find(x=>x.sheet==='orders_and_offers_transactions.json'),o=orders.sheets.find(x=>x.sheet==='services_and_orders_margin.json'),r=realization.sheets.find(x=>x.sheet==='delivered.json');
+ const ledger=(s,k)=>s&&int(s.rows)&&s.rows>=0&&s.rows<=2000&&Array.isArray(s[k])&&s[k].length===s.rows;
+ if(!ledger(t,'orderCompositionLedger')||!ledger(o,'marginOrderLedger')||!ledger(r,'deliveryOrderLedger')||o.duplicateOrderIds!==0||o.ordersWithIds!==o.rows)return null;
+ const id=x=>typeof x==='string'&&/^\d{1,20}$/.test(x);
+ const sku=x=>typeof x==='string'&&x.length>0&&x.length<=150;
+ const transactions=new Map(),margin=new Map(),delivered=new Map(),qty=new Map();
+ for(const x of t.orderCompositionLedger){if(!id(x?.orderId))return null;const a=transactions.get(x.orderId)||[];a.push(x);transactions.set(x.orderId,a);}
+ for(const x of o.marginOrderLedger){if(!id(x?.orderId)||margin.has(x.orderId))return null;margin.set(x.orderId,x);}
+ for(const x of quantityRows){if(!sku(x?.shopSku)||qty.has(x.shopSku)||x.partnerId!==149082506||!int(x.deliveredUnits)||x.deliveredUnits<0||!int(x.returnedUnits)||x.returnedUnits<0)return null;qty.set(x.shopSku,{sku:x.shopSku,name:String(x.name||''),sold:x.deliveredUnits,returned:x.returnedUnits,coveredUnits:0,deliveryUnits:0,income:0,blockedOrders:0});}
+ for(const x of r.deliveryOrderLedger){if(!id(x?.orderId)||!sku(x.shopSku)||!int(x.units)||x.units<=0||!qty.has(x.shopSku))return null;const a=delivered.get(x.orderId)||[];a.push(x);delivered.set(x.orderId,a);const q=qty.get(x.shopSku);q.deliveryUnits+=x.units;if(!int(q.deliveryUnits))return null;}
+ let matchedOrders=0,unmatchedOrders=0,matchedIncome=0;
+ const blockedReasons={composition:0,shop:0,quantity:0,margin:0,returns:0};
+ for(const [key,lines] of delivered){
+  const codes=new Set(lines.map(x=>x.shopSku)),tx=transactions.get(key)||[],m=margin.get(key);
+  const x=lines[0],q=qty.get(x.shopSku);
+  // One transaction item row and one delivered item row: do not deduplicate
+  // repeated payment rows or infer full order composition from delivery alone.
+  const reason=lines.length!==1||tx.length!==1||tx[0].shopSku!==x.shopSku?'composition':tx[0].partnerId!==149082506||m?.partnerId!==149082506?'shop':tx[0].units!==x.units||tx[0].transferred!==x.units?'quantity':!int(m.incomeKopecks)?'margin':q.returned!==0?'returns':null;
+  if(reason){blockedReasons[reason]++;unmatchedOrders++;for(const code of codes)qty.get(code).blockedOrders++;continue;}
+  q.coveredUnits+=x.units;q.income+=m.incomeKopecks;matchedIncome+=m.incomeKopecks;matchedOrders++;
+  if(![q.coveredUnits,q.income,matchedIncome].every(int))return null;
+ }
+ const rows=[...qty.values()].map(q=>{
+  if(q.deliveryUnits!==q.sold)return null;
+  const complete=q.sold>0&&q.returned===0&&q.coveredUnits===q.sold&&q.blockedOrders===0;
+  return {sku:q.sku,name:q.name,sold:q.sold,returned:q.returned,coveredUnits:q.coveredUnits,income:complete?q.income:null};
+ }).sort((a,b)=>b.sold-a.sold||a.sku.localeCompare(b.sku));
+ if(rows.some(x=>x===null))return null;
+ return {source:'SAD_DELIVERED_ORDER_AFTER_SERVICES',rows,matchedOrders,unmatchedOrders,matchedIncome,blockedReasons,verifiedSkuCount:rows.filter(x=>x.income!==null).length,netProfit:null};
+}
+
+export function sadFinancialRows(month,d){
+ if(!monthValid(month)||d?.code!=='sad_order_review'||d.month!==month||d.campaignId!==149082506||d.readOnly!==true||d.changedRecords!==0||d.netProfit!==null)return null;
+ const e=d.incomeEvidence;
+ if(e?.source!=='SAD_DELIVERED_ORDER_AFTER_SERVICES'||e.netProfit!==null||!Array.isArray(e.rows)||e.rows.length>500||![e.matchedOrders,e.unmatchedOrders,e.verifiedSkuCount].every(x=>int(x)&&x>=0)||!int(e.matchedIncome)||e.matchedOrders+e.unmatchedOrders!==d.orders)return null;
+ const rows=sadQuantityEvidence(month,{code:'sad_sales_sku',month,campaignId:149082506,readOnly:true,changedRecords:0,coverageComplete:true,rows:e.rows});
+ if(!rows)return null;
+ const lookup=new Map(e.rows.map(x=>[x.sku,x]));
+ if(e.verifiedSkuCount!==e.rows.filter(x=>int(x.income)).length)return null;
+ for(const x of rows){const a=lookup.get(x.sku);if(!int(a.coveredUnits)||a.coveredUnits<0||a.coveredUnits>x.sold||!(a.income===null||int(a.income)&&a.coveredUnits===x.sold&&x.sold>0&&x.returned===0))return null;x.payout=a.income;x.review=a.income===null?'Доход по всем заказам SKU не подтверждён':'Доход после услуг подтверждён; нужна себестоимость';}
+ return rows;
+}
