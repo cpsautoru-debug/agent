@@ -76,13 +76,14 @@ export function sadSkuIncomeEvidence(month,orders,realization,quantityRows){
  for(const x of quantityRows){if(!sku(x?.shopSku)||qty.has(x.shopSku)||x.partnerId!==149082506||!int(x.deliveredUnits)||x.deliveredUnits<0||!int(x.returnedUnits)||x.returnedUnits<0)return null;qty.set(x.shopSku,{sku:x.shopSku,name:String(x.name||''),sold:x.deliveredUnits,returned:x.returnedUnits,coveredUnits:0,deliveryUnits:0,income:0,blockedOrders:0});}
  for(const x of r.deliveryOrderLedger){if(!id(x?.orderId)||!sku(x.shopSku)||!int(x.units)||x.units<=0||!qty.has(x.shopSku))return null;const a=delivered.get(x.orderId)||[];a.push(x);delivered.set(x.orderId,a);const q=qty.get(x.shopSku);q.deliveryUnits+=x.units;if(!int(q.deliveryUnits))return null;}
  let matchedOrders=0,unmatchedOrders=0,matchedIncome=0;
+ const blockedReasons={composition:0,shop:0,quantity:0,margin:0,returns:0};
  for(const [key,lines] of delivered){
   const codes=new Set(lines.map(x=>x.shopSku)),tx=transactions.get(key)||[],m=margin.get(key);
   const x=lines[0],q=qty.get(x.shopSku);
   // One transaction item row and one delivered item row: do not deduplicate
   // repeated payment rows or infer full order composition from delivery alone.
-  const good=lines.length===1&&tx.length===1&&tx[0].partnerId===149082506&&tx[0].shopSku===x.shopSku&&tx[0].units===x.units&&tx[0].transferred===x.units&&m?.partnerId===149082506&&int(m.incomeKopecks)&&q.returned===0;
-  if(!good){unmatchedOrders++;for(const code of codes)qty.get(code).blockedOrders++;continue;}
+  const reason=lines.length!==1||tx.length!==1||tx[0].shopSku!==x.shopSku?'composition':tx[0].partnerId!==149082506||m?.partnerId!==149082506?'shop':tx[0].units!==x.units||tx[0].transferred!==x.units?'quantity':!int(m.incomeKopecks)?'margin':q.returned!==0?'returns':null;
+  if(reason){blockedReasons[reason]++;unmatchedOrders++;for(const code of codes)qty.get(code).blockedOrders++;continue;}
   q.coveredUnits+=x.units;q.income+=m.incomeKopecks;matchedIncome+=m.incomeKopecks;matchedOrders++;
   if(![q.coveredUnits,q.income,matchedIncome].every(int))return null;
  }
@@ -92,7 +93,7 @@ export function sadSkuIncomeEvidence(month,orders,realization,quantityRows){
   return {sku:q.sku,name:q.name,sold:q.sold,returned:q.returned,coveredUnits:q.coveredUnits,income:complete?q.income:null};
  }).sort((a,b)=>b.sold-a.sold||a.sku.localeCompare(b.sku));
  if(rows.some(x=>x===null))return null;
- return {source:'SAD_DELIVERED_ORDER_AFTER_SERVICES',rows,matchedOrders,unmatchedOrders,matchedIncome,verifiedSkuCount:rows.filter(x=>x.income!==null).length,netProfit:null};
+ return {source:'SAD_DELIVERED_ORDER_AFTER_SERVICES',rows,matchedOrders,unmatchedOrders,matchedIncome,blockedReasons,verifiedSkuCount:rows.filter(x=>x.income!==null).length,netProfit:null};
 }
 
 export function sadFinancialRows(month,d){
