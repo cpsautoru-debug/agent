@@ -37,9 +37,10 @@
  #unitSadRows td:nth-child(4){--analytics-label:"Возвраты"}
  #unitSadRows td:nth-child(5){--analytics-label:"Себестоимость/шт."}
  #unitSadRows td:nth-child(6){--analytics-label:"Себестоимость поставок"}
- #unitSadRows td:nth-child(7){--analytics-label:"Доход по SKU"}
- #unitSadRows td:nth-child(8){--analytics-label:"Проверка"}
- #unitSadRows td:nth-child(9){--analytics-label:"Сценарий"}
+ #unitSadRows td:nth-child(7){--analytics-label:"Доход после услуг"}
+ #unitSadRows td:nth-child(8){--analytics-label:"Вклад после себестоимости"}
+ #unitSadRows td:nth-child(9){--analytics-label:"Проверка"}
+ #unitSadRows td:nth-child(10){--analytics-label:"Сценарий"}
  #salesAnalyticsRows td:nth-child(1){--analytics-label:"Канал"}
  #salesAnalyticsRows td:nth-child(2){--analytics-label:"Вид суммы"}
  #salesAnalyticsRows td:nth-child(3){--analytics-label:"Месяц"}
