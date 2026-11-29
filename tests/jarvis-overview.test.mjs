@@ -79,3 +79,27 @@ test('missing evidence produces at most three data-quality issues, not invented 
  assert.equal(result.length,3);
  assert.ok(result.every(x=>x.kind==='data_quality'&&x.notConfirmedBusinessLoss));
 });
+
+import {readSalesEvidence,approvedStockScope,summarizeScopedStock,readStockEvidence} from '../functions/api/jarvis/evidence.mjs';
+test('daily accrual is not sales and must be reconciled',async()=>{
+ const day='2026-11-30';
+ const data={source:'ozon_seller_api',currency:'RUB',periodStart:day,periodEnd:day,daily:[{operationDate:day,status:'complete',syncComplete:true,reconciled:true,recordCount:2,totalKopecks:12345}]};
+ const env={OZON_FINANCE_SYNC:{async getAccrualDailyTotals(a,b){assert.equal(a,day);assert.equal(b,day);return data;}}};
+ let out=await readSalesEvidence(env,day);
+ assert.equal(out.value,null);assert.equal(out.ozonAccruals.value,12345);
+ data.daily[0].reconciled=false;out=await readSalesEvidence(env,day);
+ assert.equal(out.ozonAccruals.value,null);
+});
+test('stock scope is explicit; incomplete or mixed units never become a stock total',async()=>{
+ const scope=approvedStockScope(JSON.stringify({store:'Test',catalogPaths:['Approved'],unit:'шт'}));
+ assert.ok(scope);assert.equal(approvedStockScope('{}'),null);
+ const lines=[{id:'a',stock:3},{id:'b',stock:-2},{id:'c',stock:100}];
+ const names=new Map([['a',{name:'A',catalogPath:'Approved',uom:'шт'}],['b',{name:'B',catalogPath:'Approved',uom:'шт'}],['c',{name:'C',catalogPath:'Other',uom:'м'}]]);
+ const out=summarizeScopedStock(lines,names,scope);
+ assert.equal(out.value,null);assert.equal(out.positiveUnits,3);assert.equal(out.negativeUnits,2);
+ assert.equal(out.notAvailableToPromise,true);
+ names.get('b').uom='м';assert.equal(summarizeScopedStock(lines,names,scope).status,'unavailable');
+ names.delete('a');assert.equal(summarizeScopedStock(lines,names,scope).status,'unavailable');
+ const noScope=await readStockEvidence({},{fetcher(){throw Error('no network without approval')}});
+ assert.equal(noScope.reason,'owner_approved_stock_scope_missing');
+});
