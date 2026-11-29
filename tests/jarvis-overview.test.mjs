@@ -1,0 +1,60 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {createJarvisOverview} from '../functions/api/jarvis/overview.js';
+
+const url='https://autosklad63-office-staging.pages.dev/api/jarvis/overview';
+const secret='a'.repeat(43),now=Date.parse('2026-11-29T21:00:00Z'),stamp=String(now),nonce='b'.repeat(32);
+const signature=(time=stamp,n=nonce)=>createHmac('sha256',secret).update(['GET',url,time,n].join('\n')).digest('hex');
+function request({time=stamp,n=nonce,sig=signature(time,n),method='GET',target=url}={}){
+ return new Request(target,{method,headers:{'X-Jarvis-Time':time,'X-Jarvis-Nonce':n,'X-Jarvis-Signature':sig}});
+}
+function fixture({broken=false}={}){
+ const seen=new Set();let reads=0;
+ const db={
+  prepare(sql){return {bind(...args){return {sql,args}},async all(){reads++;return {results:[]}}}},
+  async batch(ops){
+   if(broken)throw Error('missing table');
+   assert.match(ops[0].sql,/^DELETE FROM jarvis_overview_nonces/);
+   assert.match(ops[1].sql,/^INSERT OR IGNORE INTO jarvis_overview_nonces/);
+   const n=ops[1].args[0],changes=seen.has(n)?0:1;seen.add(n);
+   return [{meta:{changes:0}},{meta:{changes}}];
+  }
+ };
+ const env={JARVIS_OVERVIEW_SECRET:secret,OZON_FINANCE_DB:db};
+ return {env,getReads:()=>reads,run:createJarvisOverview({now:()=>now})};
+}
+test('signed request returns partial evidence, Samara date, unknown not zero, no cache',async()=>{
+ const {run,env}=fixture();
+ const res=await run({request:request(),env});
+ assert.equal(res.status,200);
+ assert.equal(res.headers.get('cache-control'),'private, no-store');
+ const body=await res.json();
+ assert.equal(body.businessDate,'2026-11-30');
+ assert.equal(body.changedBusinessRecords,0);
+ for(const key of ['sales','stock','sewingQueue'])assert.equal(body[key].value,null);
+ assert.equal(body.orders.complete,false);
+ assert.equal(body.orders.sources.length,4);
+});
+test('rejects missing signature, invalid, expired, wrong method and scope before business read',async()=>{
+ const {run,env,getReads}=fixture();
+ for(const [req,status] of [
+  [new Request(url),401],[request({sig:'c'.repeat(64)}),401],
+  [request({time:String(now-60001)}),401],
+  [request({method:'POST'}),405],[request({target:url+'?x=1'}),400]
+ ])assert.equal((await run({request:req,env})).status,status);
+ assert.equal(getReads(),0);
+});
+test('rejects replay and missing replay storage',async()=>{
+ const {run,env,getReads}=fixture();
+ assert.equal((await run({request:request(),env})).status,200);
+ assert.equal((await run({request:request(),env})).status,401);
+ assert.equal(getReads(),1);
+ const failed=fixture({broken:true});
+ assert.equal((await failed.run({request:request(),env:failed.env})).status,503);
+ assert.equal(failed.getReads(),0);
+});
+test('disabled until separate credential configured',async()=>{
+ const {run,env}=fixture();delete env.JARVIS_OVERVIEW_SECRET;
+ assert.equal((await run({request:request(),env})).status,503);
+});
