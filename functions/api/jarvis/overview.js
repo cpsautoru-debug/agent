@@ -1,5 +1,9 @@
 import {assessMarketplaceCoverage} from '../orders/fulfillment-source-coverage.mjs';
 
+import {buildDemand} from '../orders/fulfillment-demand.mjs';
+import {classifyCurrentOrder,ORDER_QUEUE_READ_SQL,OPERATIONAL_COUNT_SQL,operationalTruncated,maskUnverifiedFulfillment} from '../orders/persistent-queue.js';
+import {readReviews} from '../orders/fulfillment-review.mjs';
+
 const ORIGIN='https://autosklad63-office-staging.pages.dev';
 const PATH='/api/jarvis/overview';
 const WINDOW=60000;
@@ -41,6 +45,48 @@ export function summarizeProduction(row,now){
   scanned:row.next_offset,totalAtStart:row.total_first_seen,runStatus:row.run_status,
   liveQueueCount:null};
 }
+export async function readSewingDemand(db,syncRows,now){
+ const coverage=assessMarketplaceCoverage(syncRows,{now});
+ if(!coverage.complete)return unknown('marketplace_coverage_unverified');
+ const [orderResult,count]=await Promise.all([
+  db.prepare(ORDER_QUEUE_READ_SQL).all(),db.prepare(OPERATIONAL_COUNT_SQL).first()
+ ]);
+ if(!Array.isArray(orderResult?.results)||orderResult.results.length>150)return unknown('queue_unavailable');
+ const latest=new Map(syncRows.map(r=>[r.source,r.last_success_at]));
+ const displayed=orderResult.results.map(r=>{
+  const c=classifyCurrentOrder(r,latest),items=JSON.parse(r.items_json);
+  if(!Array.isArray(items)||!items.length||items.length>100)throw Error('invalid_items');
+  return {...r,items,queue_bucket:c.bucket,queue_reason:c.reason};
+ });
+ if(operationalTruncated(displayed,count?.n))return unknown('operational_queue_truncated');
+ const keys=displayed.filter(o=>o.queue_bucket==='active').map(o=>o.order_key);
+ const saved=await readReviews(db,keys);
+ if(!Array.isArray(saved?.results))return unknown('allocation_unverified');
+ const active=new Set(keys);
+ const reviews=saved.results.filter(r=>active.has(r.order_key)).map(r=>({
+  ...JSON.parse(r.result_json),orderKey:r.order_key,checkedAt:r.checked_at
+ }));
+ // Guard against a source refresh between separate read queries.
+ const latestRows=(await db.prepare('SELECT source,last_success_at,coverage,rows_seen FROM office_order_queue_sync ORDER BY source LIMIT 12').all()).results;
+ if(JSON.stringify(latestRows)!==JSON.stringify(syncRows))return unknown('source_changed_during_read');
+ const safe=maskUnverifiedFulfillment(reviews,coverage,false,now);
+ const demand=buildDemand(displayed,safe,coverage,{now,truncated:false});
+ if(!demand.complete||!int(demand.counts.sewing))return unknown('allocation_unverified');
+ return {status:'verified',value:demand.counts.sewing,unit:'units',
+  scope:'verified_operational_order_demand_not_production_task_count',
+  source:'office_order_queue_and_fulfillment',observedAt:new Date(now).toISOString(),
+  approvedForDispatch:false};
+}
+export function identifyProblems({orders,production,sales,stock,sewingQueue}){
+ const problems=[];
+ if(orders.complete!==true)problems.push({code:'order_coverage_unverified',action:'Проверить полноту и свежесть источников заказов'});
+ if(['stale','unavailable'].includes(production.status)||['paused','error'].includes(production.runStatus))
+  problems.push({code:'production_monitor_unverified',action:'Проверить монитор производства'});
+ if(sewingQueue.value===null)problems.push({code:'sewing_demand_unverified',action:'Сверить покрытие заказов складом и производством'});
+ if(stock.value===null)problems.push({code:'stock_evidence_unavailable',action:'Подтвердить полный охват готовой продукции'});
+ if(sales.value===null)problems.push({code:'sales_evidence_unavailable',action:'Подтвердить фактические продажи за день'});
+ return problems.slice(0,3).map(x=>({...x,kind:'data_quality',notConfirmedBusinessLoss:true}));
+}
 export function createJarvisOverview({now=Date.now}={}){
  return async({request,env})=>{
   if(request.method!=='GET')return reply(405,{code:'method_not_allowed'});
@@ -62,15 +108,20 @@ export function createJarvisOverview({now=Date.now}={}){
    if(results?.[1]?.meta?.changes===0)return reply(401,{code:'unauthorized'});
    if(results?.[1]?.meta?.changes!==1)return reply(503,{code:'auth_unavailable'});
   }catch{return reply(503,{code:'auth_unavailable'});}
-  let orders=unknown('source_evidence_unavailable'),production=unknown('production_monitor_unavailable');
-  try{orders=summarizeSources((await db.prepare('SELECT source,last_success_at,coverage,rows_seen FROM office_order_queue_sync ORDER BY source LIMIT 12').all()).results,t);}catch{}
+  let orders=unknown('source_evidence_unavailable'),production=unknown('production_monitor_unavailable'),sewingQueue=unknown('live_sewing_queue_not_connected');
+  try{
+   const rows=(await db.prepare('SELECT source,last_success_at,coverage,rows_seen FROM office_order_queue_sync ORDER BY source LIMIT 12').all()).results;
+   orders=summarizeSources(rows,t);
+   sewingQueue=await readSewingDemand(db,rows,t);
+  }catch{sewingQueue=unknown('allocation_unavailable');}
   try{if(env.MS_PRODUCTION_DB)production=summarizeProduction(await env.MS_PRODUCTION_DB.prepare('SELECT generation,next_offset,total_first_seen,run_status,last_success_ms FROM ms_production_auto_runtime WHERE id=1').first(),t);}catch{}
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Samara',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(t));
   const part=k=>day.find(x=>x.type===k).value;
+  const sales=unknown('daily_sales_evidence_not_connected'),stock=unknown('finished_goods_coverage_not_connected');
+  const problems=identifyProblems({orders,production,sales,stock,sewingQueue});
   return reply(200,{code:'jarvis_overview_readiness',schemaVersion:1,readOnly:true,changedBusinessRecords:0,
    businessDate:[part('year'),part('month'),part('day')].join('-'),observedAt:new Date(t).toISOString(),
-   sales:unknown('daily_sales_evidence_not_connected'),stock:unknown('finished_goods_coverage_not_connected'),
-   sewingQueue:unknown('live_sewing_queue_not_connected'),orders,production});
+   sales,stock,sewingQueue,orders,production,problems});
  };
 }
 export const onRequest=createJarvisOverview();
