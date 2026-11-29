@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import {createJarvisOverview} from '../functions/api/jarvis/overview.js';
+import {createJarvisOverview,readSewingDemand,identifyProblems} from '../functions/api/jarvis/overview.js';
 
 const url='https://autosklad63-office-staging.pages.dev/api/jarvis/overview';
 const secret='a'.repeat(43),now=Date.parse('2026-11-29T21:00:00Z'),stamp=String(now),nonce='b'.repeat(32);
@@ -57,4 +57,25 @@ test('rejects replay and missing replay storage',async()=>{
 test('disabled until separate credential configured',async()=>{
  const {run,env}=fixture();delete env.JARVIS_OVERVIEW_SECRET;
  assert.equal((await run({request:request(),env})).status,503);
+});
+
+test('unverified coverage prevents allocation queries and never reports zero',async()=>{
+ const db={prepare(){throw Error('must not query allocation')}};
+ const result=await readSewingDemand(db,[],now);
+ assert.equal(result.value,null);
+ assert.equal(result.reason,'marketplace_coverage_unverified');
+});
+const fullSync=[
+ ['ozon','ALL_OPEN_OZON_FBS_VERIFIED'],['wb','ALL_OPEN_WB_FBS_VERIFIED'],
+ ['yandex','ALL_OPEN_YANDEX_BOTH_CAMPAIGNS_VERIFIED'],['manual','ALL_OPEN_MANUAL_CUSTOMERORDERS_VERIFIED']
+].map(([source,coverage])=>({source,coverage,last_success_at:new Date(now).toISOString(),rows_seen:0}));
+test('empty complete operational queue is verified zero, truncated queue is unknown',async()=>{
+ function db(n){return {prepare(sql){return {async all(){return {results:sql.includes('office_order_queue_sync')?fullSync:[]}},async first(){return {n}}}}}}
+ assert.equal((await readSewingDemand(db(0),fullSync,now)).value,0);
+ assert.equal((await readSewingDemand(db(1),fullSync,now)).value,null);
+});
+test('missing evidence produces at most three data-quality issues, not invented business losses',()=>{
+ const result=identifyProblems({orders:{complete:false},production:{status:'stale'},sales:{value:null},stock:{value:null},sewingQueue:{value:null}});
+ assert.equal(result.length,3);
+ assert.ok(result.every(x=>x.kind==='data_quality'&&x.notConfirmedBusinessLoss));
 });
