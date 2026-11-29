@@ -1,3 +1,4 @@
+import {readSalesEvidence,readStockEvidence} from './evidence.mjs';
 import {assessMarketplaceCoverage} from '../orders/fulfillment-source-coverage.mjs';
 
 import {buildDemand} from '../orders/fulfillment-demand.mjs';
@@ -117,10 +118,12 @@ export function createJarvisOverview({now=Date.now}={}){
   try{if(env.MS_PRODUCTION_DB)production=summarizeProduction(await env.MS_PRODUCTION_DB.prepare('SELECT generation,next_offset,total_first_seen,run_status,last_success_ms FROM ms_production_auto_runtime WHERE id=1').first(),t);}catch{}
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Samara',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(t));
   const part=k=>day.find(x=>x.type===k).value;
-  const sales=unknown('daily_sales_evidence_not_connected'),stock=unknown('finished_goods_coverage_not_connected');
+  const businessDate=[part('year'),part('month'),part('day')].join('-');
+  const [sales,stock]=await Promise.all([readSalesEvidence(env,businessDate),readStockEvidence(env)]);
+
   const problems=identifyProblems({orders,production,sales,stock,sewingQueue});
   return reply(200,{code:'jarvis_overview_readiness',schemaVersion:1,readOnly:true,changedBusinessRecords:0,
-   businessDate:[part('year'),part('month'),part('day')].join('-'),observedAt:new Date(t).toISOString(),
+   businessDate,observedAt:new Date(t).toISOString(),
    sales,stock,sewingQueue,orders,production,problems});
  };
 }
