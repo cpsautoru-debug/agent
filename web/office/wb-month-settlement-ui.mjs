@@ -29,6 +29,22 @@ export function validateDashboardWbMonth(data,month){
    throw Error('wb_month_amount_mismatch');
  const c=data.managementCost;
  let managementCost=null;
+ if(month!=='2026-10'&&c?.source==='WB_DATED_CONFIRMED_UNIT_COSTS'&&
+ c.scope===month&&c.status==='management_cost_reconciled'&&c.readOnly===true&&c.changedRecords===0&&
+ c.returnBasis==='NO_UNCONFIRMED_RETURN_RECOVERY'&&c.verifiedNetProfit===false&&
+ c.resalableReturnedUnits===0&&c.recoveredReturnCostKopecks===0&&
+ Array.isArray(c.costLines)&&c.costLines.length>0&&
+ c.costLines.every(x=>typeof x.vendorCode==='string'&&x.vendorCode&&typeof x.reportId==='string'&&
+ safe(x.soldUnits)&&x.soldUnits>0&&safe(x.unitCostKopecks)&&x.unitCostKopecks>0&&
+ x.resalableReturnedUnits===0&&safe(x.netCostKopecks)&&x.netCostKopecks===x.soldUnits*x.unitCostKopecks)&&
+ new Set(c.costLines.map(x=>JSON.stringify([x.vendorCode,x.reportId]))).size===c.costLines.length&&
+ new Set(c.costLines.map(x=>x.vendorCode)).size===data.soldArticles&&c.confirmedSkuCount===data.soldArticles&&
+ c.costLines.reduce((n,x)=>n+x.soldUnits,0)===c.confirmedSoldUnits&&
+ c.costLines.reduce((n,x)=>n+x.netCostKopecks,0)===c.netManufacturingCostKopecks&&
+ safe(c.netManufacturingCostKopecks)&&c.netManufacturingCostKopecks===c.grossManufacturingCostKopecks&&
+ safe(c.contributionKopecks)&&c.contributionKopecks===data.afterWbChargesKopecks-c.netManufacturingCostKopecks){
+ managementCost={...c,status:'known_cost_result'};
+ }
  if(c?.status==='management_cost_reconciled'&&
    c.profitStatus==='management_after_wb_charges_and_cogs'&&
    c.source==='WB_SAVED_XLSX_OWNER_CONFIRMED_UNIT_COSTS'&&
