@@ -6,7 +6,7 @@ import {restoreYandexReportJobs} from './yandex-finance-job-cache.mjs';
 import {reconcileYandexRealizationCosts,collectYandexRealizationCandidates,
  buildYandexSafeSkuEvidence,applicableYandexCampaigns}
  from './yandex-realization-cost-evidence.mjs';
-import {buildYandexPreliminaryContribution}
+import {buildYandexPreliminaryContribution,buildSadManagementProfit}
  from './yandex-contribution-core.mjs';
 import {buildYandexMonthlyEvidence} from './yandex-month-evidence.mjs';
 // Matches only official October order SKUs, not every listed product.
@@ -60,6 +60,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
  let lastSnapshotKey='',lastSnapshotAttempt=0;
  let latestReportIds=new Map();
  const financeEvidence=new Map();
+ const expenseEvidence=new Map();
  function showContribution(){
   const existing=view.querySelector?.('#yandexPreliminaryContribution');
   existing?.remove();
@@ -97,7 +98,14 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    card.append(el(documentRef,'p','САД · доход доставленных заказов после включённых услуг: '+money(data.orderAfterServicesKopecks)));
    card.append(el(documentRef,'p','Себестоимость доставленных товаров: '+money(data.deliveredManufacturingCostKopecks)));
    card.append(el(documentRef,'h4','Промежуточный результат до возвратов и отдельных услуг: '+money(data.reviewContributionBeforeReturnsKopecks)));
-   card.append(el(documentRef,'p','Управленческая прибыль САД до налога: не подтверждена. Требуется сверка возвратов, отдельных услуг и акций. Полный аудит не завершён.'));
+   const pnl=buildSadManagementProfit(latestCosts.month,sources,latestCosts.realizationReports,expenseEvidence.get(latestCosts.month),latestCosts.costAudit);
+   if(pnl.status==='management_calculated'){
+    for(const [label,value] of [['Реализация за вычетом возврата',pnl.revenueKopecks],['Услуги Маркета',pnl.servicesKopecks],['Совместные акции',pnl.promotionKopecks],['Себестоимость',pnl.costKopecks],['Общие расходы',pnl.overheadKopecks]])card.append(el(documentRef,'p',label+': '+money(value)));
+    card.append(el(documentRef,'h4','Управленческая прибыль САД · до налога: '+money(pnl.profitBeforeEntityTaxKopecks)));
+    card.append(el(documentRef,'p',pnl.warning));
+    view.prepend(card);return;
+   }
+   card.append(el(documentRef,'p','Управленческая прибыль САД до налога: не подтверждена ('+pnl.reason+'). Полный аудит не завершён.'));
    if(data.blockers?.length)card.append(el(documentRef,'p','Не закрыто: '+data.blockers.join(', ')));
    view.prepend(card);return;
   }
@@ -378,6 +386,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
      (x.pricesKopecks||[]).map(money).join(' / '));
    view.append(el(documentRef,'p','Подтверждённая себестоимость за штуку не равна чистой прибыли. Количество проданных и возвращённых товаров, налоги и внешние расходы сверяются отдельно.'));
    latestCosts={month,costAudit:result,realizationReports:realizationProofs};
+   if(month==='2026-10')try{const p=await api('/api/ozon/profit?month='+encodeURIComponent(month));if(p.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&p.result?.month===month)expenseEvidence.set(month,p.configuration.expenses);}catch{}
    showContribution();
    doneKey=cacheKey;lastRun=Date.now();
   }catch(e){
