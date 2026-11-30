@@ -2,6 +2,7 @@ import {verifySession} from '../auth/session.js';
 import {WB_ACCOUNT} from '../../../web/office/wb-unit-economics-core.mjs';
 import {calculateWbMonthSettlement} from '../../../web/office/wb-month-settlement-core.mjs';
 import {reconcileWbOwnerCostSnapshots} from '../../../web/office/wb-owner-cost-reconciliation.mjs';
+import {allocateEntityTotal} from '../../../web/office/entity-allocation.mjs';
 const HEADERS={'Content-Type':'application/json; charset=utf-8',
  'Cache-Control':'private, no-store','Vary':'Cookie',
  'X-Content-Type-Options':'nosniff'};
@@ -111,7 +112,24 @@ export function createWbMonthSettlement({now=Date.now}={}){
      managementCost={status:'cost_evidence_incomplete',
        contributionKopecks:null,netManufacturingCostKopecks:null};
     }
-    return json(200,{...settlement,managementCost});
+    let allocation=null;
+    try{
+     const row=await env.OZON_FINANCE_DB.prepare("SELECT payload_json FROM ozon_profit_state WHERE document_key='expenses'").first();
+     const e=JSON.parse(row.payload_json),a=e.allocation;
+     if(a.month===month&&a.method==='revenue'&&a.revenue.avito===0&&a.revenue.offline===0&&
+       a.revenue.wb>0&&a.revenue.ozon>0&&a.revenue.yandex>0&&
+       Array.isArray(e.items)&&e.items.length===3&&
+       e.items.every(x=>x.scope==='business'&&x.validFrom<=start&&(x.validTo===null||x.validTo>=new Date(next.getTime()-86400000).toISOString().slice(0,10)))&&
+       e.items.reduce((n,x)=>n+x.amountKopecks,0)===5400000&&
+       managementCost.status==='management_cost_reconciled'){
+       const split=allocateEntityTotal({totalKopecks:5400000,amounts:a.revenue,eligibleChannels:['ozon','wb','yandex'],source:a.source});
+       if(split.status==='allocated_management_only'){
+        const overhead=split.allocations.wb,profit=managementCost.contributionKopecks-overhead;
+        if(Number.isSafeInteger(profit))allocation={month,revenueKopecks:a.revenue.wb,overheadKopecks:overhead,profitBeforeEntityTaxKopecks:profit,verifiedNetProfit:false,source:a.source};
+       }
+     }
+    }catch{}
+    return json(200,{...settlement,managementCost,allocation});
    }
    return json(200,settlement);
   }catch{return json(503,{code:'wb_month_settlement_unavailable'});}
