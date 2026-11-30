@@ -99,7 +99,10 @@ export function describeYandexReportSheets(files){
    'incomeWithoutServices','summaryCommission','sumBillingPriceOfItems',
    'marketplaceDiscountPaymentAmount','refundBuyerPaymentAmount',
    // The official services report uses totalAmount only for placement.json.
-   'totalAmount'].map(field=>{
+   'totalAmount','deliveredPriceSumWithVatAndNoDiscounts',
+   'deliveredDiscountSum','deliveredPriceSumWithVatAndDiscounts',
+   'returnPriceSumWithVatAndNoDiscounts','returnDiscountSum',
+   'returnPriceSumWithVatAndDiscounts','redeemedPrice'].map(field=>{
    let count=0,sumKopecks=0,invalid=0;
    for(const row of rows){
     const value=row?.[field];
@@ -169,7 +172,9 @@ export function describeYandexReportSheets(files){
   }
   const amountFields=['buyerPaid','servicePrice','fullPrice',
    'paymentAmount','transactionSum','buyerPaymentAmount',
-   'merchantPrice','sellPrice','billingPrice'];
+   'merchantPrice','sellPrice','billingPrice',
+   'sumBillingPriceOfItems','incomeWithoutServices','summaryCommission',
+   'marketplaceDiscountPaymentAmount','refundBuyerPaymentAmount'];
   const toKopecks=v=>{
    if(typeof v!=='number'||!Number.isFinite(v))return null;
    const k=Math.round(v*100);
