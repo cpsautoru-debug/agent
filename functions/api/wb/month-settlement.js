@@ -114,8 +114,9 @@ export function createWbMonthSettlement({now=Date.now}={}){
     }
     let allocation=null;
     try{
-     const row=await env.OZON_FINANCE_DB.prepare("SELECT payload_json FROM ozon_profit_state WHERE document_key='expenses'").first();
-     const e=JSON.parse(row.payload_json),a=e.allocation;
+     const data=await env.OZON_FINANCE_SYNC.getProfitData(month);
+     if(data?.target!=='ce9dd331-929d-4c3e-9073-368de3346bc9')throw Error('profit_target_mismatch');
+     const e=data.configuration.expenses,a=e.allocation;
      if(a.month===month&&a.method==='revenue'&&a.revenue.avito===0&&a.revenue.offline===0&&
        a.revenue.wb>0&&a.revenue.ozon>0&&a.revenue.yandex>0&&
        Array.isArray(e.items)&&e.items.length===3&&
