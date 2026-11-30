@@ -132,6 +132,35 @@ export function createWbMonthSettlement({now=Date.now}={}){
     }catch{}
     return json(200,{...settlement,managementCost,allocation});
    }
+   if(month!=='2026-10'&&settlement.settlementReconciled){
+    let managementCost={status:'cost_evidence_incomplete',contributionKopecks:null};
+    try{
+     const q=await db.prepare(`SELECT r.vendor_code,p.report_id,
+       SUM(CASE WHEN r.seller_oper_name='Продажа' THEN r.quantity ELSE 0 END) sold_units,
+       SUM(CASE WHEN r.seller_oper_name='Возврат' THEN r.quantity ELSE 0 END) returned_units,
+       (SELECT COUNT(*) FROM wb_profit_unit_costs c WHERE c.account_id=r.account_id AND c.vendor_code=r.vendor_code AND c.status='confirmed' AND c.valid_from<=p.date_from AND (c.valid_to IS NULL OR c.valid_to>=p.date_to)) cost_count,
+       (SELECT MIN(c.cost_kopecks) FROM wb_profit_unit_costs c WHERE c.account_id=r.account_id AND c.vendor_code=r.vendor_code AND c.status='confirmed' AND c.valid_from<=p.date_from AND (c.valid_to IS NULL OR c.valid_to>=p.date_to)) cost
+       FROM wb_finance_api_rows r JOIN wb_finance_api_reports p ON p.account_id=r.account_id AND p.report_id=r.report_id
+       WHERE p.account_id=? AND p.date_from>=? AND p.date_to<? AND p.status='complete' AND r.seller_oper_name IN ('Продажа','Возврат')
+       GROUP BY r.vendor_code,p.report_id LIMIT 10001`).bind(WB_ACCOUNT,start,end).all();
+     const rows=q.results;
+     if(!Array.isArray(rows)||!rows.length||rows.length>10000)throw Error('coverage');
+     let gross=0,sold=0,returned=0;const lines=[];
+     for(const x of rows){
+      if(typeof x.vendor_code!=='string'||!x.vendor_code||![x.sold_units,x.returned_units].every(v=>Number.isSafeInteger(v)&&v>=0))throw Error('quantity');
+      returned+=x.returned_units;
+      if(x.sold_units===0)continue;
+      if(x.cost_count!==1||!Number.isSafeInteger(x.cost)||x.cost<=0)throw Error('dated_cost_missing');
+      const net=x.cost*x.sold_units;gross+=net;sold+=x.sold_units;
+      if(![gross,sold,returned,net].every(Number.isSafeInteger))throw Error('overflow');
+      lines.push({vendorCode:x.vendor_code,reportId:x.report_id,unitCostKopecks:x.cost,soldUnits:x.sold_units,resalableReturnedUnits:0,netCostKopecks:net});
+     }
+     const skuCount=new Set(lines.map(x=>x.vendorCode)).size;
+     if(skuCount!==settlement.soldArticles||!Number.isSafeInteger(settlement.afterWbChargesKopecks-gross))throw Error('coverage');
+     managementCost={source:'WB_DATED_CONFIRMED_UNIT_COSTS',scope:month,status:'management_cost_reconciled',readOnly:true,changedRecords:0,confirmedSkuCount:skuCount,confirmedSoldUnits:sold,reportedReturnedUnits:returned,resalableReturnedUnits:0,grossManufacturingCostKopecks:gross,recoveredReturnCostKopecks:0,netManufacturingCostKopecks:gross,costLines:lines,returnBasis:'NO_UNCONFIRMED_RETURN_RECOVERY',bankAndAdvertisingVerified:false,contributionKopecks:settlement.afterWbChargesKopecks-gross,profitStatus:'management_after_wb_charges_and_cogs',verifiedNetProfit:false};
+    }catch{}
+    return json(200,{...settlement,managementCost,allocation:null});
+   }
    return json(200,settlement);
   }catch{return json(503,{code:'wb_month_settlement_unavailable'});}
  };
