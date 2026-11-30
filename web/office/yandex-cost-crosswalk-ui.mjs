@@ -82,7 +82,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
   const taxSource=buildYandexMonthlyEvidence(sources);
   const salesValue=taxSource.orderMargin?.coverageConfirmed===true?
    taxSource.orderMargin?.saleValue?.kopecks:null;
-  if(Number.isSafeInteger(salesValue)&&salesValue>=0){
+  if(latestCosts.month<'2026-10'&&Number.isSafeInteger(salesValue)&&salesValue>=0){
    const taxEstimate=Number((BigInt(salesValue)*800n+5000n)/10000n);
    card.append(el(documentRef,'h4',
     'Сценарий АУСН ИП 8% по валовой стоимости заказов: '+
@@ -92,6 +92,14 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
     '. Это оценка ДО корректировок возвратов, дат получения денег и '+
     'необлагаемых операций. Она не является налогом к уплате и не '+
     'вычитается повторно из предварительной прибыли.'));
+  }
+  if(latestCosts.month>='2026-10'){
+   card.append(el(documentRef,'p','САД · доход доставленных заказов после включённых услуг: '+money(data.orderAfterServicesKopecks)));
+   card.append(el(documentRef,'p','Себестоимость доставленных товаров: '+money(data.deliveredManufacturingCostKopecks)));
+   card.append(el(documentRef,'h4','Промежуточный результат до возвратов и отдельных услуг: '+money(data.reviewContributionBeforeReturnsKopecks)));
+   card.append(el(documentRef,'p','Управленческая прибыль САД до налога: не подтверждена. Требуется сверка возвратов, отдельных услуг и акций. Полный аудит не завершён.'));
+   if(data.blockers?.length)card.append(el(documentRef,'p','Не закрыто: '+data.blockers.join(', ')));
+   view.prepend(card);return;
   }
   if(data.status==='preliminary_contribution_ready'){
    card.append(el(documentRef,'p','Доход по заказам после уже включённых услуг: '+
@@ -279,7 +287,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    }));
    const candidates=collectOrderSkuCandidates(orders);
    const seen=new Map(candidates.map(x=>[x.partnerId+':'+x.shopSku,x]));
-   for(const item of collectYandexRealizationCandidates(realizationProofs)){
+   for(const item of collectYandexRealizationCandidates(realizationProofs,month)){
     const k=item.partnerId+':'+item.shopSku;
     const old=seen.get(k);
     if(!old){seen.set(k,item);candidates.push(item);}
