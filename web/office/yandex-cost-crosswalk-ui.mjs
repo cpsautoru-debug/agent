@@ -4,7 +4,7 @@ import {reconcileYandexSharedCosts}
  from './yandex-cost-crosswalk-core.mjs';
 import {restoreYandexReportJobs} from './yandex-finance-job-cache.mjs';
 import {reconcileYandexRealizationCosts,collectYandexRealizationCandidates,
- buildYandexSafeSkuEvidence}
+ buildYandexSafeSkuEvidence,applicableYandexCampaigns}
  from './yandex-realization-cost-evidence.mjs';
 import {buildYandexPreliminaryContribution}
  from './yandex-contribution-core.mjs';
@@ -112,7 +112,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
     'Не закрыто: '+data.blockers.join(', ')));
   }
   view.prepend(card);
-  void persistCloseoutEvidence(data,sources);
+  if(latestCosts.month<'2026-10')void persistCloseoutEvidence(data,sources);
  }
  const api=async(path,options)=>{
   const response=await fetcher(path,{
@@ -207,10 +207,10 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
   if(currentPage!=='#yandexFinance'&&currentPage!=='#dashboard')return;
   const month=monthNode.value,shop=currentPage==='#dashboard'?
    'all':shopNode.value;
-  if(shop!=='all')return;
+  if(shop!=='all'&&!(month>='2026-10'&&shop==='149082506'))return;
   const ids=collectYandexConfirmedJobs(storage,month,'all');
   const stored=restoreYandexReportJobs(storage);
-  const campaignIds=[149082506,149106500];
+  const campaignIds=applicableYandexCampaigns(month);
   const localReady=!!ids.orders&&campaignIds.every(id=>{
    const job=stored.get(month+':'+id+':realization');
    return job?.status==='DONE'&&job.audited===true;
@@ -241,7 +241,8 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
     }
    }catch{/* Keep existing browser evidence; no false zero. */}
   }
-  const ordersId=ids.orders||
+  const sadJob=month>='2026-10'?stored.get(month+':149082506:orders'):null;
+  const ordersId=(sadJob?.status==='DONE'?sadJob.reportId:null)||ids.orders||
    (stored.get(month+':all:orders')?.status==='DONE'?
     stored.get(month+':all:orders').reportId:null);
   if(!ordersId)return;
@@ -307,10 +308,10 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
     ...x,name:names.get(x.shopSku)?.name||x.offerName,
     catalogPurchasePriceKopecks:names.get(x.shopSku)?.catalogPurchasePriceKopecks??null
    }));
-   const result=reconcileYandexSharedCosts(named,audit,month);
+   const result=reconcileYandexSharedCosts(named.filter(x=>campaignIds.includes(x.partnerId)),audit,month);
    const costOfGoods=reconcileYandexRealizationCosts(result,realizationProofs);
    if(monthNode.value!==month||
-      (currentPage==='#yandexFinance'&&shopNode.value!=='all'))return;
+      (currentPage==='#yandexFinance'&&shopNode.value!=='all'&&!(month>='2026-10'&&shopNode.value==='149082506')))return;
    view.replaceChildren();
    const precise=result.rows.filter(x=>['matched_exact','matched_owner']
     .includes(x.status));
@@ -340,9 +341,9 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
      (shop.missing.length?'; без стоимости SKU: '+shop.missing.length:'');
     deliveredStatus.append(el(documentRef,'p',name+': '+statusLine));
    }
-   if(costOfGoods.status==='two_shops_cost_verified')
+   if(['two_shops_cost_verified','active_shops_cost_verified'].includes(costOfGoods.status))
     deliveredStatus.append(el(documentRef,'p',
-     'Всё две точки: себестоимость доставленных '+
+     'Активные магазины: себестоимость доставленных '+
      money(costOfGoods.totalDeliveredCostKopecks)+
      '; стоимость возвратов по норме '+
      money(costOfGoods.totalReturnedValueKopecks)+
