@@ -3,6 +3,14 @@
 // NOT an AУСН cash-method tax base. No personal identifiers leave this helper.
 const id=x=>typeof x==='string'&&/^\d{1,20}$/.test(x)?x:null;
 const safe=x=>Number.isSafeInteger(x)&&x>=0;
+const isoDate=x=>{
+ if(typeof x!=='string')return null;
+ const m=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(x);
+ const v=m?`${m[3]}-${m[2]}-${m[1]}`:x;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return null;
+ const d=new Date(v+'T00:00:00Z');
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v?v:null;
+};
 export function yandexDeliveryGrossScenario(month,orders,realizations){
  const a=orders?.sheets?.find(s=>s.sheet==='services_and_orders_margin.json');
  const b=realizations?.sheets?.find(s=>s.sheet==='delivered.json');
@@ -32,7 +40,7 @@ export function yandexDeliveryGrossScenario(month,orders,realizations){
     !row.shopSku||!Number.isSafeInteger(row.units)||row.units<1)
    return null;
   units+=row.units;
-  if(row.deliveryDate&&row.deliveryDate.slice(0,7)!==month)return null;
+  if(isoDate(row.deliveryDate)?.slice(0,7)!==month)return null;
   if(!selected.has(key)){
    selected.add(key);
    sum+=BigInt(byOrder.get(key).grossKopecks);
