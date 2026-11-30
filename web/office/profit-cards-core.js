@@ -91,6 +91,15 @@ function makeOzonCards(result,readiness,ownerAmounts){
    ownerAmounts.month==='2026-10'&&
    ownerAmounts.source==='OWNER_STATEMENT_2026-11-23'&&
    ownerAmounts.overheadKopecks===5400000;
+ // Channel result is before the consolidated entity tax. Never infer an
+ // allocation from the enterprise expense amount or from Ozon payouts.
+ const allocationBlockers=['expenses_missing','allocation_missing',
+   'expense_partial_period','delivery_inclusion_unknown',
+   'advertising_overlap_unverified'];
+ const allocated=valid&&blockers&&!allocationBlockers.some(x=>blockers.includes(x))&&
+   ok(r.allocation?.ozonKopecks)&&r.allocation.ozonKopecks>=0&&
+   r.allocation.unallocatedKopecks===0?r.allocation.ozonKopecks:null;
+ const afterExpenses=allocated!==null?safeSum([contribution,-allocated]):null;
  const amount=(n,ready)=>ready?n:'Требуется сверка';
  const cards=[
    box('Начисления · продажи Ozon',amount(sale,valid),
@@ -100,9 +109,9 @@ function makeOzonCards(result,readiness,ownerAmounts){
    box('Нетто-начисления до услуг Ozon',amount(netSales,valid),
      'Продажи за вычетом возвратов, до комиссий и услуг'),
    box('Себестоимость с возвратами',amount(cost.knownKopecks,valid),
-     'Подтверждённая себестоимость на дату продажи с возвратами'),
+     'Себестоимость из исторического реестра с возвратами; состав затрат проверяется отдельно'),
    box('Валовая прибыль · управленческий P&L',amount(gross,valid),
-     'Нетто-начисления минус производственная себестоимость','interim'),
+     'Нетто-начисления минус себестоимость по реестру','interim'),
    ...feeRows.map(({label,amountKopecks})=>
      box(label,amount(amountKopecks,valid),
        'Уже включено в сальдо API Ozon — не списывать дважды')),
@@ -114,10 +123,16 @@ function makeOzonCards(result,readiness,ownerAmounts){
      'interim'),
    box('Общие постоянные расходы бизнеса',
      overheadKnown?ownerAmounts.overheadKopecks:'Нет подтверждённой суммы',
-     'Отдельно в сводном P&L бизнеса, не расход только Ozon','separate'),
-   box('Налог ИП · управленческая оценка',
-     'См. расчёт АУСН 8% ниже',
-     'Оценка строится из доходов маркетплейса. Не равно официально начисленному налогу и не вычитается из Ozon повторно','separate'),
+     'Общий фонд предприятия, не вычитать повторно после распределения','separate'),
+   box('Расходы, отнесённые на Ozon',
+     amount(allocated,allocated!==null),
+     'Из действующего регистра расходов; при отсутствии базы распределения сумма неизвестна','separate'),
+   box('Расчётная прибыль Ozon · до налога предприятия',
+     amount(afterExpenses,afterExpenses!==null),
+     'После распределённых расходов. Проверка состава себестоимости и внешняя сверка остаются обязательными.','interim'),
+   box('Налог предприятия · по ФНС',
+     'Отдельный ежемесячный расход',
+     'Фактическое начисление ФНС учитывается один раз в общем P&L, не в прибыли Ozon','separate'),
    box('Чистая прибыль всего бизнеса','Ожидает закрытия',
      'Не хватает итогов остальных каналов и полного перечня общих расходов и налогов','pending')
  ];
@@ -125,6 +140,7 @@ function makeOzonCards(result,readiness,ownerAmounts){
    grossKopecks:valid?gross:null,
    operatingChannelKopecks:valid?contribution:null,
    interimKopecks:valid?contribution:null,
+   allocatedExpensesKopecks:allocated,channelProfitBeforeEntityTaxKopecks:afterExpenses,
    netProfitKopecks:null,finalNetProfitVerified:false,
    warning:valid?'Управленческий расчёт из сверенного XLSX и COGS; не бухгалтерская отчётность.':
      'Требуется сверка групп начислений, API и себестоимости.'};
