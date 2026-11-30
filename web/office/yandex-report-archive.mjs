@@ -169,7 +169,9 @@ export function describeYandexReportSheets(files){
   }
   const amountFields=['buyerPaid','servicePrice','fullPrice',
    'paymentAmount','transactionSum','buyerPaymentAmount',
-   'merchantPrice','sellPrice','billingPrice'];
+   'merchantPrice','sellPrice','billingPrice',
+   'sumBillingPriceOfItems','incomeWithoutServices','summaryCommission',
+   'marketplaceDiscountPaymentAmount','refundBuyerPaymentAmount'];
   const toKopecks=v=>{
    if(typeof v!=='number'||!Number.isFinite(v))return null;
    const k=Math.round(v*100);
