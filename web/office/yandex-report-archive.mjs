@@ -183,7 +183,7 @@ export function describeYandexReportSheets(files){
   // Only fixed, low-cardinality business dimensions. Never publish raw
   // order/customer details, arbitrary user-provided fields, or raw SKU lists.
   const allowedServiceTypes=['serviceName','service','recordType',
-    'transactionType','model','placementModel','orderStatus'];
+    'transactionType','transactionSource','model','placementModel','orderStatus'];
   const dimensions={};
   for(const dimension of allowedServiceTypes){
    const grouped=new Map(),fieldStats={};
@@ -275,6 +275,15 @@ export function describeYandexReportSheets(files){
   const orderIdOf=v=>Number.isSafeInteger(v)&&v>0?String(v):
    typeof v==='string'&&/^\d{1,20}$/.test(v)?v:null;
   const marginOrderLedger=[],deliveryOrderLedger=[],orderCompositionLedger=[];
+  const paymentOrderLedger=[],returnOrderLedger=[];
+  const dateOnly=v=>typeof v==='string'&&/^(?:\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})$/.test(v.slice(0,10))?v.slice(0,10):null;
+  const labelOnly=v=>typeof v==='string'&&v.length<=120?v:null;
+  if(name==='transaction_date.json'&&rows.length<=2000){
+   for(const row of rows)paymentOrderLedger.push({orderId:orderIdOf(row?.orderId),partnerId:resolveYandexShop(row),transactionId:orderIdOf(row?.transactionId),transactionDate:dateOnly(row?.transactionDate),deliveryDate:dateOnly(row?.orderDeliveryDate),source:labelOnly(row?.transactionSource),type:labelOnly(row?.transactionType),amountKopecks:toKopecks(row?.transactionSum)});
+  }
+  if(realizationKind==='returned'&&rows.length<=2000){
+   for(const row of rows)returnOrderLedger.push({orderId:orderIdOf(row?.orderId),partnerId:resolveYandexShop(row),returnDate:dateOnly(row?.returnWarehouseOrScAcceptDate),deliveryDate:dateOnly(row?.deliveryDate),grossKopecks:toKopecks(row?.returnPriceSumWithVatAndNoDiscounts),buyerKopecks:toKopecks(row?.returnPriceSumWithVatAndDiscounts)});
+  }
   // The documented transactions sheet can repeat payment data. Keep every
   // row; downstream must reject ambiguous duplicate item rows, not sum them.
   if(name==='orders_and_offers_transactions.json'&&rows.length<=2000){
@@ -315,7 +324,7 @@ export function describeYandexReportSheets(files){
   }
   sheets.push({sheet:name,rows:rows.length,fields:names,
    isOrderMarginSource:marginSheet,ordersWithIds,duplicateOrderIds,
-   marginOrderLedger,deliveryOrderLedger,orderCompositionLedger,
+   marginOrderLedger,deliveryOrderLedger,orderCompositionLedger,paymentOrderLedger,returnOrderLedger,
    sumFields,quantityTotals,realizationKind,
    realizationSkuSummaries:[...realizationMap.values()],
    realizationSkuCoverage:realizationCoverage,
