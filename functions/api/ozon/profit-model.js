@@ -31,7 +31,7 @@ export function validateProfitDocument(key,value) {
     for(let i=0;i<v.entries.length;i++)for(let j=i+1;j<v.entries.length;j++){const a=v.entries[i],b=v.entries[j];if(a.sku===b.sku && a.validFrom<=(b.validTo||'9999-12-31') && b.validFrom<=(a.validTo||'9999-12-31'))fail('overlapping cost intervals');}
   } else if(key==='expenses') {
     arr(v.items).forEach(x=>{obj(x);str(x.id);str(x.label);int(x.amountKopecks,true);range(x);if(!['business','ozon'].includes(x.scope))fail('invalid scope');bool(x.leatherDelivery);});unique(v.items,'id');
-    const a=v.allocation;obj(a);str(a.source,true);if(!['unallocated','shares','revenue'].includes(a.method))fail('invalid allocation');
+    const a=v.allocation;obj(a);str(a.source,true);if(a.month!==undefined)monthBounds(a.month);if(!['unallocated','shares','revenue'].includes(a.method))fail('invalid allocation');
     if(a.method==='shares'){channels(a.shares,true);str(a.source);}if(a.method==='revenue'){channels(a.revenue,false);str(a.source);}
     if(a.shares!==null)channels(a.shares,true);if(a.revenue!==null)channels(a.revenue,false);
   } else if(key.startsWith('month:')) {
@@ -169,7 +169,7 @@ export function calculateProfit({month,api,documents,costs,expenses,tax}) {
   }
   let allocated=0;
   if(overhead) {
-    if(e.allocation.method==='unallocated'){allocationKnown=false;allocationReason='allocation_missing';block('allocation_missing');}
+    if(e.allocation.method==='unallocated'||(e.allocation.month!==undefined&&e.allocation.month!==month)){allocationKnown=false;allocationReason='allocation_missing';block('allocation_missing');}
     else {const a=e.allocation,values=a.method==='shares'?a.shares:a.revenue;allocated=ratio(overhead,values.ozon,a.method==='shares'?10000:channels(values,false));}
   }
   if(!allocationKnown)block(allocationReason);
