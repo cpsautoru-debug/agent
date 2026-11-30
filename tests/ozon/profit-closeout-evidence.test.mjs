@@ -51,7 +51,7 @@ test('office renders the actionable closeout checks',()=>{
  const html=readFileSync(new URL('../../web/office/index.html',import.meta.url),'utf8');
  const js=readFileSync(new URL('../../web/office/profit.js',import.meta.url),'utf8');
  assert.match(html,/id="profitCloseoutChecklist"/);
- assert.match(html,/profit.js\?v=20261122-closeout-gates/);
+ assert.match(html,/profit.js\?v=20261130-channel-profit/);
  assert.match(js,/advertisingSourceReconciled/);
  assert.match(js,/bankStatementReconciled/);
  assert.match(js,/netProfitVerified===false/);
