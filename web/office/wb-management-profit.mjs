@@ -11,7 +11,13 @@ export function wbMonthManagementMetrics(source,month){
  const x=validateDashboardWbMonth(source,month);
  const basis=source.productPayoutKopecks-source.returnsKopecks;
  if(!Number.isSafeInteger(basis)||basis<=0)throw Error('invalid_wb_basis');
- return {...x,month,basisKopecks:basis,
+ const a=source.allocation;
+ const allocation=x.managementCost&&a?.month===month&&a.verifiedNetProfit===false&&
+  Number.isSafeInteger(a.revenueKopecks)&&a.revenueKopecks>0&&
+  Number.isSafeInteger(a.overheadKopecks)&&a.overheadKopecks>=0&&
+  Number.isSafeInteger(a.profitBeforeEntityTaxKopecks)&&
+  a.profitBeforeEntityTaxKopecks===x.managementCost.contributionKopecks-a.overheadKopecks?a:null;
+ return {...x,allocation,month,basisKopecks:basis,
   afterChargesRateBps:financeRateBps(x.amountKopecks,basis),
   costComplete:x.managementCost?.status==='known_cost_result',
   profitKopecks:x.managementCost?.contributionKopecks??null};
@@ -82,6 +88,13 @@ export function attachWbFinancialPnl({documentRef=document,fetcher=fetch}={}){
     cards.append(row(documentRef,'Результат WB после себестоимости',
       'Пока не рассчитан','pending'));
    }
+   const a=result.allocation;
+   cards.append(row(documentRef,'Выручка WB · база распределения',a?money(a.revenueKopecks):'Требуется сверка','separate'));
+   cards.append(row(documentRef,'Расходы, отнесённые на WB',a?money(a.overheadKopecks):'Требуется сверка','separate'));
+   const management=row(documentRef,'Управленческая прибыль WB · до налога',a?money(a.profitBeforeEntityTaxKopecks):'Требуется сверка','interim');
+   const warning=documentRef.createElement('small');
+   warning.textContent='Полный аудит не завершён; внешняя реклама и банк требуют сверки. Налог предприятия отдельно.';
+   management.append(warning);cards.append(management);
    cards.append(row(documentRef,'Чистая прибыль всего бизнеса','Ожидает закрытия','pending'));
    status.textContent='Сверены '+result.reports+' отчётов, '+result.rows+
     ' операций. '+(c?
