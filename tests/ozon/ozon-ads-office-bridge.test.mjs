@@ -18,13 +18,17 @@ const env=(allowed=1)=>({
  OFFICE_SESSION_SECRET:SECRET,OFFICE_ALLOWED_EMAIL:'owner@example.com',
  ADS_READ_TOKEN:'X'.repeat(48),
  OZON_ADS_WORKER:{expensePreview:async()=>{throw new Error('unexpected binding call in injected tests')}},
+ OZON_FINANCE_SYNC:{async getProfitData(month){
+ assert.equal(month,MONTH);
+ return {target:'ce9dd331-929d-4c3e-9073-368de3346bc9',
+ api:{totalKopecks:8000,records:2,coveredDays:31,days:31,netVerified:true,detailVerified:true,components:[],audit:[]},
+ configuration:{month:{month:MONTH,sourceName:'synthetic.xlsx',sourceSha256:'a'.repeat(64),quantityVerified:true,periodVerified:true,rows:[
+ {row:2,date:'2026-10-01',service:'Выручка',group:'Продажи',sku:'S1',article:'A',name:'Synthetic',quantity:2,amountKopecks:10000},
+ {row:3,date:'2026-10-02',service:'Оплата за клик',group:'Продвижение и реклама',sku:null,article:null,name:null,quantity:null,amountKopecks:-2000}]},
+ costs:{entries:[{sku:'S1',costKopecks:1000,validFrom:'2026-01-01',validTo:null,status:'confirmed',source:'synthetic',leatherDeliveryIncluded:false}]},
+ expenses:{items:[],allocation:{method:'unallocated',shares:null,revenue:null,source:''}},tax:null}};
+ }},
  OZON_FINANCE_DB:{prepare(sql){
- if(/FROM ozon_accruals/.test(sql))return {bind(start,end){
-   assert.equal(start,'2026-10-01');assert.equal(end,'2026-11-01');
-   return {first:async()=>({all_rows:2144,ad_rows:71,
-     ad_kopecks:-30479185,first_date:'2026-10-01',
-     last_date:'2026-10-29',present_dates:'2026-10-01,2026-10-02,2026-10-03,2026-10-04,2026-10-05,2026-10-06,2026-10-07,2026-10-08,2026-10-09,2026-10-10,2026-10-11,2026-10-12,2026-10-13,2026-10-14,2026-10-15,2026-10-16,2026-10-17,2026-10-18,2026-10-19,2026-10-20,2026-10-21,2026-10-22,2026-10-23,2026-10-24,2026-10-25,2026-10-26,2026-10-27,2026-10-28,2026-10-29'})};
- }};
  assert.match(sql,/office_authorized_users/);
  return {bind(sub,email){assert.equal(sub,'test-owner');
  assert.equal(email,'owner@example.com');return {first:async()=>({allowed})};}};
@@ -53,12 +57,15 @@ test('owner receives only allowlisted source evidence; not an advertising amount
  assert.equal(body.monetaryTotalsVerified,false);
  assert.equal(body.reconciledToFinance,false);
  assert.deepEqual(body.financeAudit,{
-   source:'ozon_accruals_export',month:MONTH,accrualRows:2144,
-   advertisingRows:71,advertisingAccrualKopecks:-30479185,
-   firstDate:'2026-10-01',lastDate:'2026-10-29',
-   daysWithAccrualRows:29,daysInMonth:31,
-   missingAccrualDates:['2026-10-30','2026-10-31'],
-   matchedToPerformance:false,reconciled:false
+   source:'CANONICAL_OZON_FINANCE_XLSX',month:MONTH,accrualRows:2,
+   advertisingRows:1,advertisingAccrualKopecks:-2000,
+   performanceComparableKopecks:-2000,comparableRows:1,
+   premiumKopecks:0,premiumRows:0,otherRows:0,
+   performanceSourceReconciled:false,
+   firstDate:'2026-10-02',lastDate:'2026-10-02',
+   daysWithAdvertisingRows:1,daysInMonth:31,financeApiCoveredDays:31,
+   sourceTotalsMatched:true,matchedToPerformance:false,reconciled:false,
+   deductedFromProfit:false
  });
  assert.equal(calls.length,1);
  const addr=new URL(calls[0].address);
