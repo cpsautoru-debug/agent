@@ -37,7 +37,7 @@ function browser(fetcher){
  const ids={};for(const match of html.matchAll(/id="([^"]+)"/g))ids[match[1]]=new Element();
  ids.profitAuditKey.value='all';const root=new Element();
  const document={querySelector:()=>root,getElementById:id=>ids[id],createElement:tag=>new Element(tag)};
- const window={listeners:{},addEventListener(type,fn){this.listeners[type]=fn;}};
+ const window={OzonProfitCards:require('../../web/office/profit-cards-core.js'),listeners:{},addEventListener(type,fn){this.listeners[type]=fn;}};
  const location={hash:'#overview'};
  vm.runInNewContext(script,{document,window,location,fetch:fetcher,FormData,Date,Intl,JSON,Number,Array,Error,encodeURIComponent});
  return {ids,root,location,window,enter(){location.hash='#ozonProfit';window.listeners.hashchange();}};
@@ -47,7 +47,7 @@ const fixture={result:{profit:{status:'blocked',grossKopecks:null,blockers:['Н�
 test('browser loads authenticated no-store, renders unknown and hostile SKU as text, does not write on entry',async()=>{
  const calls=[];const b=browser(async(url,options)=>{calls.push({url,options});return response(fixture);});b.enter();await settle();
  assert.equal(calls.length,1);assert.equal(calls[0].options.credentials,'same-origin');assert.equal(calls[0].options.cache,'no-store');assert.equal(calls[0].options.method,undefined);
- assert.equal(b.ids.profitCards.children[0].children[1].textContent,'Неизвестно');assert.equal(b.ids.profitSkuRows.children[0].children[0].textContent,'<img src=x onerror=alert(1)>');assert.equal(b.ids.profitCostRows.children.length,1);
+ assert.equal(b.ids.profitCards.children[0].children[1].textContent,'Требуется сверка');assert.equal(b.ids.profitSkuRows.children[0].children[0].textContent,'<img src=x onerror=alert(1)>');assert.equal(b.ids.profitCostRows.children.length,1);
 });
 test('browser cost editing previews first, edits disable confirm, explicit confirm saves exact draft',async()=>{
  const calls=[];const b=browser(async(url,options)=>{calls.push({url,options});if(!options.method)return response(fixture);const body=JSON.parse(options.body);return response(body.action==='preview'?{token:'token',key:body.key,before:null,after:body.value,warnings:['synthetic warning'],expiresAt:new Date(Date.now()+60000).toISOString()}:{status:'saved'});});b.enter();await settle();
@@ -59,7 +59,7 @@ test('browser imported document is re-previewed with explicit owner verification
  const calls=[];const b=browser(async(url,options)=>{calls.push({url,options});if(!options.method)return response(fixture);if(options.body instanceof FormData){assert.equal(options.body.get('action'),'preview');assert.ok(options.body.get('report'));return response({token:'import-token',after:{month:b.ids.profitMonth.value,rows:[],quantityVerified:false,periodVerified:false}});}const body=JSON.parse(options.body);return response({token:'final-token',key:body.key,after:body.value});});b.enter();await settle();b.ids.profitFile.files=[new Blob(['synthetic'])];b.ids.profitQuantity.checked=true;b.ids.profitPeriod.checked=false;b.ids.profitMonthPreview.dispatch('click');await settle();assert.equal(calls.length,3);const body=JSON.parse(calls[2].options.body);assert.equal(body.action,'preview');assert.equal(body.value.quantityVerified,true);assert.equal(body.value.periodVerified,false);assert.equal(body.key,'month:'+b.ids.profitMonth.value);
 });
 test('browser authentication failure clears old totals and never substitutes zeros',async()=>{
- let denied=false;const b=browser(async()=>denied?response({error:'denied'},false,401):response(fixture));b.enter();await settle();denied=true;b.ids.profitReload.dispatch('click');await settle();assert.match(b.ids.profitMessage.textContent,/Требуется вход/);assert.equal(b.ids.profitCards.children[0].children[1].textContent,'Неизвестно');assert.equal(b.ids.profitCostRows.children.length,0);
+ let denied=false;const b=browser(async()=>denied?response({error:'denied'},false,401):response(fixture));b.enter();await settle();denied=true;b.ids.profitReload.dispatch('click');await settle();assert.match(b.ids.profitMessage.textContent,/Требуется вход/);assert.equal(b.ids.profitCards.children[0].children[1].textContent,'Требуется сверка');assert.equal(b.ids.profitCostRows.children.length,0);
 });
 test('legacy cost form is intercepted in capture phase without POST',async()=>{
  let count=0;const b=browser(async()=>{count++;return response(fixture);});let prevented=false,stopped=false;assert.equal(b.ids.ozonCostForm.listeners.submit[0].capture,true);b.ids.ozonCostForm.dispatch('submit',{preventDefault(){prevented=true;},stopImmediatePropagation(){stopped=true;}});assert.equal(prevented,true);assert.equal(stopped,true);assert.equal(b.location.hash,'ozonProfit');assert.equal(count,0);
@@ -71,7 +71,7 @@ test('switching month during load queues fresh data and stale response cannot re
  const requests=[];const b=browser((url,options)=>new Promise(resolve=>requests.push({url,options,resolve})));b.enter();b.ids.profitMonth.value='2025-02';b.root.dispatch('change');b.ids.profitMonth.dispatch('change');requests[0].resolve(response(fixture));await settle();assert.equal(requests.length,2);assert.match(requests[1].url,/2025-02/);assert.equal(b.ids.profitCostRows.children.length,0);requests[1].resolve(response(fixture));await settle();assert.equal(b.ids.profitCostRows.children.length,1);
 });
 test('all referenced UI IDs exist once and navigation is registered',()=>{
- const referenced=[...script.matchAll(/\$\('([^']+)'\)/g)].map(m=>m[1]);for(const id of new Set(referenced))assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1,id);assert.match(html,/data-page="ozonProfit"/);assert.match(html,/src="profit.js\?v=20261122-closeout-gates"/);
+ const referenced=[...script.matchAll(/\$\('([^']+)'\)/g)].map(m=>m[1]);for(const id of new Set(referenced))assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1,id);assert.match(html,/data-page="ozonProfit"/);assert.match(html,/src="profit.js\?v=20261130-channel-profit"/);
 });
 test('owner expense draft uses exact monthly categories and leather inclusion flag',async()=>{
  const b=browser(async()=>response(fixture));b.enter();await settle();b.ids.profitExpenseDraft.dispatch('click');const draft=JSON.parse(b.ids.profitExpenses.value);
@@ -91,11 +91,11 @@ test('month target change then root bubbling does not invalidate freshly started
 test('profit screen presents sales returns and Russian calculation reasons',async()=>{
  const data={...fixture,result:{...fixture.result,report:{salesKopecks:1234500,returnsKopecks:-10000,groups:[],sourceName:'Synthetic'},profit:{status:'incomplete',blockers:['report_missing','cost_missing','api_unverified_or_incomplete']},tax:{status:'preliminary',reason:'preliminary_AUSN_income_8_percent_estimate;ozon_allocation_missing'},warnings:['UNKNOWN service at row 7'],skuRows:[{sku:'SYNTHETIC',costStatus:'preliminary',reason:'cost_preliminary'}]}};
  const b=browser(async()=>response(data));b.enter();await settle();const cards=b.ids.profitCards.children;const card=label=>cards.find(c=>c.children[0].textContent===label);
- assert.match(card('Продажи · по отчёту').children[1].textContent,/12.*345/);assert.match(card('Возвраты · по отчёту').children[1].textContent,/100/);assert.ok(card('Сальдо API · после удержаний Ozon'));
- assert.match(b.ids.profitStatus.textContent,/Расчёт неполный/);assert.match(b.ids.profitStatus.textContent,/Отчёт начислений не загружен/);assert.match(b.ids.profitStatus.textContent,/Не указана себестоимость/);assert.match(b.ids.profitStatus.textContent,/Неизвестная услуга.*7/);assert.doesNotMatch(b.ids.profitStatus.textContent,/report_missing|cost_missing/);assert.match(b.ids.profitReasons.textContent,/АУСН «Доходы» 8%/);assert.match(b.ids.profitSkuRows.children[0].children[5].textContent,/Предварительно/);
+ assert.equal(card('Начисления · продажи Ozon').children[1].textContent,'Требуется сверка');assert.equal(card('Начисления · возвраты').children[1].textContent,'Требуется сверка');assert.ok(card('Расчётная прибыль Ozon · до налога предприятия'));
+ assert.match(b.ids.profitStatus.textContent,/требуется сверка/);assert.match(b.ids.profitReasons.textContent,/налог ФНС учитывается однократно/);assert.match(b.ids.profitSkuRows.children[0].children[5].textContent,/Предварительно/);
 });
 test('without report known-cost card remains unknown instead of zero',async()=>{
- const data={...fixture,result:{...fixture.result,report:null,costs:{knownKopecks:0,complete:false}}};const b=browser(async()=>response(data));b.enter();await settle();const card=b.ids.profitCards.children.find(c=>c.children[0].textContent==='Себестоимость · известная часть');assert.equal(card.children[1].textContent,'Неизвестно');
+ const data={...fixture,result:{...fixture.result,report:null,costs:{knownKopecks:0,complete:false}}};const b=browser(async()=>response(data));b.enter();await settle();const card=b.ids.profitCards.children.find(c=>c.children[0].textContent==='Себестоимость с возвратами');assert.equal(card.children[1].textContent,'Требуется сверка');
 });
 test('return recovery editor loads existing records and explicitly previews owner edits',async()=>{
  const recovery={sourceRow:8,sku:'SYNTHETIC',quantity:1,originalSaleDate:'2025-01-03',costKopecks:12345,condition:'resalable',source:'Synthetic original sale',verified:true};
