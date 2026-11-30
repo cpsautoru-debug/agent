@@ -10,6 +10,32 @@ export function buildYandexPreliminaryContribution(sources,costAudit,realization
   sources[type].changedRecords===0&&
   sources[type].financeProfitVerified===false);
  const finance=buildYandexMonthlyEvidence(sources);
+ if(costAudit?.month>='2026-10'){
+  // Only SAD delivery cohort; exclude cancelled, unredeemed and other shops.
+  // This is an intermediate result, not all-service or return closeout.
+  const sheet=sources?.orders?.sheets?.find(s=>s.sheet==='services_and_orders_margin.json');
+  const d=realizationReports?.[149082506]?.sheets?.find(s=>s.sheet==='delivered.json');
+  const ledger=sheet?.marginOrderLedger,delivery=d?.deliveryOrderLedger;
+  let amount=null;
+  if(verifiedSources&&Array.isArray(ledger)&&Array.isArray(delivery)&&ledger.length===sheet.rows&&delivery.length===d.rows&&sheet.duplicateOrderIds===0&&sheet.ordersWithIds===sheet.rows){
+   const byId=new Map(ledger.map(x=>[String(x.orderId),x]));
+   const ids=new Set(delivery.map(x=>String(x.orderId)));
+   const matched=[...ids].map(id=>byId.get(id));
+   if(ids.size>0&&matched.every(x=>x&&Number.isSafeInteger(x.incomeKopecks)&&Number.isSafeInteger(x.grossKopecks))&&
+      matched.reduce((n,x)=>n+x.grossKopecks,0)===d.sumFields?.deliveredPriceSumWithVatAndNoDiscounts?.totalKopecks){
+    const sum=matched.reduce((n,x)=>n+x.incomeKopecks,0);
+    if(Number.isSafeInteger(sum))amount=sum;
+   }
+  }
+  const costs=reconcileYandexRealizationCosts(costAudit,realizationReports);
+  const ready=amount!==null&&costs.status==='active_shops_cost_verified'&&Number.isSafeInteger(costs.totalDeliveredCostKopecks);
+  return {status:'incomplete',preliminaryContributionKopecks:null,orderAfterServicesKopecks:amount,
+   deliveredManufacturingCostKopecks:costs.totalDeliveredCostKopecks,returnsIndicativeCostKopecks:costs.totalReturnedValueKopecks,
+   reviewContributionBeforeReturnsKopecks:ready?amount-costs.totalDeliveredCostKopecks:null,
+   netProfitKopecks:null,missing:costs.missing,byShop:costs.byShop,costStatus:costs.status,
+   blockers:[...(amount===null?['delivery_order_income_unreconciled']:[]),...(costs.status!=='active_shops_cost_verified'?['active_shop_delivery_return_cost_incomplete']:[]),'returns_and_separate_services_closeout_required'],
+   note:'САД: только доставленные заказы, до возвратов и отдельных услуг.'};
+ }
  const result={status:'incomplete',preliminaryContributionKopecks:null,
   orderAfterServicesKopecks:finance.preliminaryOrderAfterServiceKopecks,
   deliveredManufacturingCostKopecks:null,
