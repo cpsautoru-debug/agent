@@ -29,7 +29,21 @@ export function createWbAdsHandler({fetcher=fetch,now=Date.now}={}){
  const end=month+'-'+String(new Date(Date.UTC(year,mon,0)).getUTCDate()).padStart(2,'0');
  const url=new URL('https://advert-api.wildberries.ru/adv/v1/upd');
  url.searchParams.set('from',month+'-01');url.searchParams.set('to',end);
- let res;try{res=await fetcher(url.toString(),{headers:{Authorization:token,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});}catch(e){return json(503,{code:'wb_ads_transport_failure',reason:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'network_or_redirect'});}
+ let res;
+ try{
+  const options={headers:{Authorization:token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(15000)};
+  res=await fetcher(url.toString(),options);
+  if([301,302,303,307,308].includes(res.status)){
+   const location=res.headers.get('Location');
+   if(!location)return json(503,{code:'wb_ads_transport_failure',reason:'redirect_missing_location'});
+   const next=new URL(location,url);
+   // Only follow the identical official origin and read-only expense route.
+   // Never forward credentials to a different host or arbitrary API method.
+   if(next.origin!==url.origin||next.username||next.password||next.pathname!==url.pathname||next.search!==url.search)return json(503,{code:'wb_ads_transport_failure',reason:'redirect_not_allowed'});
+   res=await fetcher(next.toString(),options);
+   if([301,302,303,307,308].includes(res.status))return json(503,{code:'wb_ads_transport_failure',reason:'redirect_loop'});
+  }
+ }catch(e){return json(503,{code:'wb_ads_transport_failure',reason:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'network_failure'});}
  if(!res.ok)return json(503,{code:[401,403].includes(res.status)?'wb_ads_scope_required':res.status===429?'wb_ads_rate_limited':'wb_ads_upstream_unavailable'});
  let rows;try{rows=await res.json();}catch{return json(503,{code:'wb_ads_invalid_rows',reason:'invalid_json'});}
  let data;try{data=summarizeWbAdSpend(month,rows);}catch{
