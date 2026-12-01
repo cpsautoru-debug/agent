@@ -114,8 +114,8 @@ export function attachOzonProvisionalProfit({documentRef=document,fetcher=fetch}
  let generation=0;
  const load=async()=>{
   const thisRun=++generation,month=monthInput.value;
-  if(month!=='2026-10'){
-   text.textContent='Проверенный расчёт по исходным документам пока доступен только за октябрь 2026.';
+  if(!['2026-10','2026-11'].includes(month)){
+   text.textContent='Расчёт по доступным источникам пока поддерживает октябрь и ноябрь 2026.';
    return;
   }
   button.disabled=true;
@@ -127,6 +127,24 @@ export function attachOzonProvisionalProfit({documentRef=document,fetcher=fetch}
    });
    if(!response.ok)throw Error('source_unavailable');
    const data=await response.json();
+   if(month==='2026-11'&&data.apiContribution){
+    const a=data.apiContribution;
+    const valid=a.month===month&&a.source==='OZON_SELLER_API'&&a.status==='provisional'&&
+      a.coveredDays===30&&a.mismatchedOperations===0&&Array.isArray(a.missingSkus)&&a.missingSkus.length===0&&
+      a.soldSkuCount===a.matchedSkuCount&&a.soldUnits>0&&
+      [a.netKopecks,a.knownSoldCostKopecks,a.contributionBeforeReturnRecoveryKopecks].every(Number.isSafeInteger)&&
+      a.netKopecks-a.knownSoldCostKopecks===a.contributionBeforeReturnRecoveryKopecks&&a.finalProfitVerified===false;
+    const rub=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(n/100);
+    if(generation===thisRun&&monthInput.value===month)text.textContent=valid?
+      ['Ноябрь Ozon — предварительный расчёт напрямую из API (без XLSX)',
+       'Начисления после удержаний: '+rub(a.netKopecks),
+       'Себестоимость '+a.soldUnits+' проданных единиц: −'+rub(a.knownSoldCostKopecks),
+       'Прибыль до восстановления себестоимости возвратов, общих расходов и налога: '+rub(a.contributionBeforeReturnRecoveryKopecks),
+       'Возвраты: '+a.returnedUnits+' ед. Состояние и исходная себестоимость не подтверждены.',
+       'Чистая прибыль не подтверждена.'].join('\n'):
+      'Расчёт из API пока недоступен или неполон. Отсутствующие суммы не считаются нулём.';
+    return;
+   }
    const summary=summarizeOzonProvisionalProfit(month,data);
    if(generation===thisRun&&monthInput.value===month)
     text.textContent=describeOzonProvisionalProfit(summary);
@@ -139,7 +157,7 @@ export function attachOzonProvisionalProfit({documentRef=document,fetcher=fetch}
  let autoLoaded='';
  const auto=()=>{
   if(typeof window==='undefined'||window.location.hash.split('/')[0]!=='#ozonProfit')return;
-  if(monthInput.value==='2026-10'&&autoLoaded!==monthInput.value){
+  if(['2026-10','2026-11'].includes(monthInput.value)&&autoLoaded!==monthInput.value){
    autoLoaded=monthInput.value;void load();
   }
  };
