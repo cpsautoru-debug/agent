@@ -37,10 +37,10 @@ export function calculateWbMonthSettlement(month,reports,coverage){
      fields.some(f=>!isKop(row[f])))
      throw Error('wb_month_report_invalid');
    seen.add(row.report_id);
-   if(row.other_payout_kop!==0||row.additional_kop!==0||row.acceptance_kop!==0)
+   if(row.other_payout_kop!==0||row.additional_kop!==0)
      throw Error('wb_month_unclassified_finance');
    const computed=sum([row.sale_kop,-row.return_kop,-row.delivery_kop,
-     -row.storage_kop,-row.deduction_kop,-row.penalty_kop]);
+     -row.storage_kop,-row.deduction_kop,-row.penalty_kop,-row.acceptance_kop]);
    if(computed!==row.bank_payment_kop||
      computed!==row.api_calculated_payment_kop)
      throw Error('wb_month_payment_mismatch');
@@ -58,7 +58,7 @@ export function calculateWbMonthSettlement(month,reports,coverage){
    [1,2].every(type=>daysByType.get(type)?.size===expected);
  const total=field=>sum(reports.map(r=>r[field]));
  const sale=total('sale_kop'),returns=total('return_kop');
- const fees=sum(['delivery_kop','storage_kop','deduction_kop','penalty_kop']
+ const fees=sum(['delivery_kop','storage_kop','deduction_kop','penalty_kop','acceptance_kop']
    .map(total));
  const settlement=total('bank_payment_kop');
  const settlementReconciled=coverageComplete&&
@@ -72,7 +72,9 @@ export function calculateWbMonthSettlement(month,reports,coverage){
   deliveryKopecks:total('delivery_kop'),
   storageKopecks:total('storage_kop'),
   deductionsKopecks:total('deduction_kop'),
-  penaltyKopecks:total('penalty_kop'),
+  penaltyKopecks:total('penalty_kop'),acceptanceKopecks:total('acceptance_kop'),
+  partialAfterWbChargesKopecks:settlement,
+  coveredDaysByType:Object.fromEntries([1,2].map(t=>[t,daysByType.get(t)?.size??0])),
   afterWbChargesKopecks:settlementReconciled?settlement:null,
   soldArticles:coverage.sold_articles,
   confirmedCostArticles:coverage.confirmed_articles,
