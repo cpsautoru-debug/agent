@@ -23,7 +23,8 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
    if(owner?.allowed!==1)return respond(403,{code:'forbidden'});
    if(!env.OZON_CLIENT_ID||!env.OZON_API_KEY)
     return respond(503,{code:'ozon_seller_credentials_missing'});
-   const result=month===null?await env.OZON_FINANCE_DB.prepare(MISSING).all():await env.OZON_FINANCE_DB.prepare(`SELECT json_extract(j.value,'$.sku') AS sku,NULL AS article,COUNT(*) AS operation_rows,MIN(a.operation_date) AS first_date,MAX(a.operation_date) AS last_date FROM ozon_api_posting_product_evidence e JOIN ozon_api_accruals a USING(accrual_id),json_each(e.products_json) j WHERE a.period=? AND json_extract(j.value,'$.sellerPriceKopecks')>0 GROUP BY sku ORDER BY operation_rows DESC LIMIT 101`).bind(month).all();
+   const result=month===null?await env.OZON_FINANCE_DB.prepare(MISSING).all():await env.OZON_FINANCE_SYNC.getPostingSaleSkuRows(month);
+   if(month!==null&&(result?.target!=='ce9dd331-929d-4c3e-9073-368de3346bc9'||result.month!==month))return respond(503,{code:'ozon_finance_evidence_target_mismatch'});
    const rows=result?.results;
    if(!Array.isArray(rows)||rows.length>100)return respond(503,{code:'sku_limit_exceeded'});
    const profit=await env.OZON_FINANCE_SYNC.getProfitDocument('costs');
