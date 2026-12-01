@@ -357,7 +357,26 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
     const row=el('div','executive-pnl-row');
     row.append(el('span','',label),el('strong','',money(value)));panel.append(row);
   }
-  panel.append(el('small','','Возвраты без восстановления себестоимости. Налог — оценка, не начисление ФНС. Не прибавляется к подтверждённой сводке. Общие расходы распределяются только после получения полной выручки каналов.'));
+  // Provisional allocation deliberately kept outside canonical P&L.
+  const wb=interim.tax?.wb?.retailReportAudit;
+  const ya=interim.sadManagement;
+  const revenue={ozon:a.salesKopecks+a.returnsKopecks,wb:wb?.grossRetailKopecks,yandex:ya?.revenueKopecks};
+  if(wb?.status==='report_retail_amounts_matched'&&ya?.month===pnl.month&&
+     Object.values(revenue).every(v=>Number.isSafeInteger(v)&&v>=0)&&
+     Number.isSafeInteger(interim.ozonApiOverheadKopecks)){
+    try{
+      const estimate=allocateEntityTotal({totalKopecks:interim.ozonApiOverheadKopecks,amounts:revenue,eligibleChannels:['ozon','wb','yandex'],source:'November provisional mixed sales basis'});
+      const share=estimate.allocations?.ozon;
+      if(Number.isSafeInteger(share)){
+        for(const [label,value] of [['Предварительная доля общих расходов',-share],['Расчётная прибыль Ozon',a.afterEstimatedTaxBeforeAllocationKopecks-share]]){
+          const row=el('div','executive-pnl-row');
+          row.append(el('span','',label),el('strong','',money(value)));panel.append(row);
+        }
+        panel.append(el('small','','Распределение предварительное: WB — розничная сумма доступных отчётов, САД — выручка доступных реализаций. Период и возвраты WB не закрыты.'));
+      }
+    }catch{}
+  }
+  panel.append(el('small','','Возвраты без восстановления себестоимости. Налог — оценка, не начисление ФНС. Не прибавляется к подтверждённой сводке.'));
   root.append(panel);
  }
  const allocationPanel=el('section','executive-pnl-summary');
@@ -595,6 +614,8 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
         api.netKopecks-api.knownSoldCostKopecks===api.contributionBeforeReturnRecoveryKopecks&&
         api.contributionBeforeReturnRecoveryKopecks-api.estimatedTaxKopecks===api.afterEstimatedTaxBeforeAllocationKopecks){
         interim.ozonApi=api;
+        const expenseRows=data.configuration?.expenses?.items;
+        if(Array.isArray(expenseRows)&&expenseRows.length===3&&expenseRows.every(e=>e.scope==='business'&&e.validFrom<=month+'-01'&&(e.validTo===null||e.validTo>=month+'-30')&&Number.isSafeInteger(e.amountKopecks)&&e.amountKopecks>=0)&&new Set(expenseRows.map(e=>e.id)).size===3&&expenseRows.map(e=>e.id).sort().join(',')==='leather-delivery,remote-ilya-salary,waste')interim.ozonApiOverheadKopecks=expenseRows.reduce((s,e)=>s+e.amountKopecks,0);
         interim.revenueBasis.ozon=api.salesKopecks+api.returnsKopecks;
         sourceNotes.ozon='Ноябрь: API, все проданные SKU сопоставлены, возвраты без восстановления. Предварительный результат '+money(api.contributionBeforeReturnRecoveryKopecks)+'. Не включён в подтверждённую сводку.';
         return;
