@@ -341,7 +341,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
     };
     const month='2026-11';
     const result=await db.prepare(`
-      SELECT a.accrual_id,a.operation_date,a.total_kopecks,a.accrued_category,
+      SELECT a.accrual_id,a.operation_date,a.unit_number,a.total_kopecks,a.accrued_category,
         e.products_json,
         COALESCE((SELECT SUM(c.amount_kopecks) FROM ozon_api_accrual_components c
           WHERE c.accrual_id=a.accrual_id),0) AS fees
@@ -364,7 +364,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
         commission+=product.saleCommissionKopecks??0;
         if(price===null||price===0)continue;
         if(!Number.isSafeInteger(price)||!Number.isSafeInteger(qty)||qty<=0){missing.add(sku);continue;}
-        if(price<0){returns+=price;returnedUnits+=qty;returnRows.push({accrualId:row.accrual_id,sku,date:row.operation_date,quantity:qty,amountKopecks:price});continue;}
+        if(price<0){returns+=price;returnedUnits+=qty;returnRows.push({accrualId:row.accrual_id,postingNumber:row.unit_number,sku,date:row.operation_date,quantity:qty,amountKopecks:price});continue;}
         sales+=price;soldUnits+=qty;soldSkus.add(sku);
         const active=entries.filter(e=>String(e.sku)===sku&&e.validFrom<=row.operation_date&&(e.validTo===null||e.validTo>=row.operation_date));
         const cost=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:active.length===0?approved[sku]:null;
@@ -372,6 +372,22 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
         cogs+=qty*cost;matchedSkus.add(sku);
       }
       if(detail!==row.total_kopecks)mismatch++;
+    }
+    // A financial refund does not establish that inventory is resalable.
+    for(const ret of returnRows){
+      const candidates=[];
+      for(const row of result.results||[]){
+        if(!ret.postingNumber||row.unit_number!==ret.postingNumber||row.operation_date>ret.date)continue;
+        for(const p of JSON.parse(row.products_json||'null')||[]){
+          if(String(p.sku)===ret.sku&&p.sellerPriceKopecks>0&&p.quantity===ret.quantity)candidates.push(row);
+        }
+      }
+      ret.originalSaleDate=candidates.length===1?candidates[0].operation_date:null;
+      ret.originalSaleAccrualId=candidates.length===1?candidates[0].accrual_id:null;
+      const active=ret.originalSaleDate?entries.filter(e=>String(e.sku)===ret.sku&&e.validFrom<=ret.originalSaleDate&&(e.validTo===null||e.validTo>=ret.originalSaleDate)):[];
+      ret.originalUnitCostKopecks=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:null;
+      ret.condition='unknown';
+      ret.recoveryVerified=false;
     }
     const ready=coverage?.days===30&&mismatch===0&&missing.size===0&&soldUnits>0;
     return {target:store.TEST_PROFIT_DATABASE_ID,month,source:'OZON_SELLER_API',
