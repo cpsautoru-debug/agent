@@ -94,33 +94,47 @@ export function buildYandexPreliminaryContribution(sources,costAudit,realization
  * Expense basis must come from the owner-confirmed canonical register. */
 export function buildSadManagementProfit(month,sources,realizations,allocationDoc,costAudit){
  const fail=reason=>({status:'incomplete',reason,profitBeforeEntityTaxKopecks:null,verifiedNetProfit:false});
- if(month!=='2026-10')return fail('month_not_reconciled');
+ if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||month<'2026-10')return fail('month_not_reconciled');
+ const historical=month==='2026-10';
+ const monthOf=v=>typeof v==='string'?(/^\d{2}\.\d{2}\.\d{4}$/.test(v)?v.slice(6,10)+'-'+v.slice(3,5):/^\d{4}-\d{2}-\d{2}$/.test(v)?v.slice(0,7):null):null;
  const verified=x=>x?.code==='yandex_report_archive_audited'&&x.readOnly===true&&x.changedRecords===0;
  const real=realizations?.[149082506];
  if(![real,sources?.services,sources?.payments].every(verified))return fail('archives_missing');
  const d=real.sheets.find(x=>x.sheet==='delivered.json'),ret=real.sheets.find(x=>x.sheet==='returned.json');
  const total=(s,k)=>s?.sumFields?.[k]?.present===s?.rows&&s?.sumFields?.[k]?.invalid===0&&Number.isSafeInteger(s.sumFields[k].totalKopecks)?s.sumFields[k].totalKopecks:null;
  const gross=total(d,'deliveredPriceSumWithVatAndNoDiscounts'),returned=total(ret,'returnPriceSumWithVatAndNoDiscounts');
- if(gross!==31844200||returned!==859200||d?.quantityTotals?.deliveredCount?.total!==35||ret?.quantityTotals?.returnedCount?.total!==1)return fail('realization_changed');
+ if(![gross,returned].every(v=>Number.isSafeInteger(v)&&v>=0))return fail('realization_amount_missing');
+ if(historical&&(gross!==31844200||returned!==859200||d?.quantityTotals?.deliveredCount?.total!==35||ret?.quantityTotals?.returnedCount?.total!==1))return fail('realization_changed');
+ if(!historical){
+  if(!Array.isArray(d.deliveryOrderLedger)||d.deliveryOrderLedger.length!==d.rows||d.deliveryOrderLedger.some(x=>monthOf(x.deliveryDate)!==month))return fail('delivery_period_incomplete');
+  if(ret.rows>0&&(!Array.isArray(ret.returnOrderLedger)||ret.returnOrderLedger.length!==ret.rows||ret.returnOrderLedger.some(x=>monthOf(x.returnDate)!==month)))return fail('return_period_incomplete');
+  if([d,ret].some(s=>s.rows>0&&(!Array.isArray(s.shops)||s.shops.reduce((n,x)=>n+x.rows,0)!==s.rows||s.shops.some(x=>x.partnerId!==149082506))))return fail('realization_scope_incomplete');
+  if(costAudit?.month!==month)return fail('cost_period_mismatch');
+ }
  const costs=reconcileYandexRealizationCosts(costAudit,realizations);
- if(costs.status!=='active_shops_cost_verified'||costs.totalDeliveredCostKopecks!==9786600)return fail('costs_unconfirmed');
+ if(costs.status!=='active_shops_cost_verified'||!Number.isSafeInteger(costs.totalDeliveredCostKopecks)||(historical&&costs.totalDeliveredCostKopecks!==9786600))return fail('costs_unconfirmed');
  const allowed=['placement.json','boost.json','cpm-boost.json','delivery.json','crossregional_delivery.json','payment_accepting.json','payment_transfer.json','order_processing.json','storage_of_returns.json'];
  const sheets=sources.services.sheets.filter(x=>x.rows>0);
- if(sheets.length!==allowed.length||new Set(sheets.map(x=>x.sheet)).size!==allowed.length||sheets.some(x=>!allowed.includes(x.sheet)))return fail('service_scope_changed');
+ if((historical&&sheets.length!==allowed.length)||new Set(sheets.map(x=>x.sheet)).size!==sheets.length||sheets.some(x=>!allowed.includes(x.sheet)||(!historical&&(x.shops||[]).some(y=>y.partnerId!==149082506))))return fail('service_scope_changed');
  const vals=sheets.map(s=>total(s,s.sheet==='placement.json'?'totalAmount':'servicePrice'));
  if(vals.some(v=>v===null))return fail('service_amount_missing');
  const services=vals.reduce((a,b)=>a+b,0);
  const ps=sources.payments.sheets.find(x=>x.sheet==='transaction_date.json'),rows=ps?.paymentOrderLedger;
- if(!Array.isArray(rows)||rows.length!==ps.rows||rows.some(x=>x.partnerId!==149082506||!Number.isSafeInteger(x.amountKopecks)||!/^\d{2}\.\d{2}\.\d{4}$/.test(x.transactionDate||'')))return fail('payment_scope_incomplete');
- const period=rows.filter(x=>x.transactionDate.slice(3)==='10.2026');
+ if(!Array.isArray(rows)||rows.length!==ps.rows||rows.some(x=>x.partnerId!==149082506||!Number.isSafeInteger(x.amountKopecks)||!monthOf(x.transactionDate)))return fail('payment_scope_incomplete');
+ const period=rows.filter(x=>monthOf(x.transactionDate)===month);
+ if(!historical){const recognized=['Оплата услуг Маркета','Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях','Досрочная выплата','Платёж покупателя','Возврат платежа покупателя','Баллы за скидку Маркета','Возврат баллов за скидку Маркета','Баллы за скидку Яндекс Плюс'];if(period.some(x=>!recognized.includes(x.source))||total(ps,'transactionSum')!==rows.reduce((n,x)=>n+x.amountKopecks,0))return fail('payment_classification_incomplete');}
  const sum=names=>period.filter(x=>names.includes(x.source)).reduce((a,b)=>a+b.amountKopecks,0);
  const paidServices=-sum(['Оплата услуг Маркета']);
  const promo=-sum(['Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях']);
- if(services!==5277580||paidServices!==services||promo!==13012944||sum(['Досрочная выплата'])!==0)return fail('service_or_promo_mismatch');
+ if((historical&&(services!==5277580||promo!==13012944))||paidServices!==services||sum(['Досрочная выплата'])!==0)return fail('service_or_promo_mismatch');
+ const operating=gross-returned-services-promo-costs.totalDeliveredCostKopecks;
+ if(!Number.isSafeInteger(operating))return fail('amount_overflow');
+ const direct={status:'management_direct_calculated',month,revenueKopecks:gross-returned,servicesKopecks:services,promotionKopecks:promo,costKopecks:costs.totalDeliveredCostKopecks,returnedValueKopecks:costs.totalReturnedValueKopecks,operatingProfitKopecks:operating,overheadKopecks:null,profitBeforeEntityTaxKopecks:null,verifiedNetProfit:false,warning:'Управленческий расчёт по реализации и операциям месяца; возврат без восстановления себестоимости. Общие расходы и налог отдельно.'};
+ if(!historical)return direct;
  const e=allocationDoc,a=e?.allocation;
  if(a?.month!==month||a.method!=='revenue'||a.revenue?.yandex!==gross-returned||a.revenue?.avito!==0||a.revenue?.offline!==0||!Array.isArray(e.items)||e.items.length!==3||!e.items.every(x=>x.scope==='business'&&x.validFrom<=month+'-01'&&(x.validTo===null||x.validTo>=month+'-31')&&Number.isSafeInteger(x.amountKopecks)&&x.amountKopecks>=0)||e.items.reduce((n,x)=>n+x.amountKopecks,0)!==5400000)return fail('allocation_missing');
  const split=allocateEntityTotal({totalKopecks:5400000,amounts:a.revenue,eligibleChannels:['ozon','wb','yandex'],source:a.source});
  if(split.status!=='allocated_management_only')return fail('allocation_incomplete');
  const overhead=split.allocations.yandex;
- return {status:'management_calculated',month,revenueKopecks:gross-returned,servicesKopecks:services,promotionKopecks:promo,costKopecks:costs.totalDeliveredCostKopecks,overheadKopecks:overhead,profitBeforeEntityTaxKopecks:gross-returned-services-promo-costs.totalDeliveredCostKopecks-overhead,verifiedNetProfit:false,warning:'Управленческий расчёт: возврат без восстановления себестоимости; полный аудит, банк и налог отдельно.'};
+ return {...direct,status:'management_calculated',month,revenueKopecks:gross-returned,servicesKopecks:services,promotionKopecks:promo,costKopecks:costs.totalDeliveredCostKopecks,overheadKopecks:overhead,profitBeforeEntityTaxKopecks:gross-returned-services-promo-costs.totalDeliveredCostKopecks-overhead,verifiedNetProfit:false,warning:'Управленческий расчёт: возврат без восстановления себестоимости; полный аудит, банк и налог отдельно.'};
 }
