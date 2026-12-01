@@ -324,6 +324,23 @@ function withTimeout(promise, timeoutMs) {
 
 export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
   // Profit data is isolated in the verified test D1. Pages only owns authentication.
+  async getPostingSaleSkuRows(month) {
+    const store = await import('./ozon-profit-store.js');
+    const {monthBounds} = await import('../functions/api/ozon/profit-model.js');
+    monthBounds(month);
+    await store.assertProfitTarget(this.env.OZON_FINANCE_DB,this.env.OZON_PROFIT_TARGET_ID);
+    const result=await this.env.OZON_FINANCE_DB.prepare(`
+      SELECT json_extract(j.value,'$.sku') AS sku,NULL AS article,
+      COUNT(*) AS operation_rows,MIN(a.operation_date) AS first_date,
+      MAX(a.operation_date) AS last_date
+      FROM ozon_api_posting_product_evidence e
+      JOIN ozon_api_accruals a USING(accrual_id),json_each(e.products_json) j
+      WHERE a.period=? AND json_extract(j.value,'$.sellerPriceKopecks')>0
+      GROUP BY sku ORDER BY operation_rows DESC LIMIT 101
+    `).bind(month).all();
+    return {target:store.TEST_PROFIT_DATABASE_ID,month,results:result.results};
+  }
+
   async getProfitDocument(key) {
     const store = await import('./ozon-profit-store.js');
     const doc = await store.getProfitDocument(this.env.OZON_FINANCE_DB, this.env.OZON_PROFIT_TARGET_ID, key);
