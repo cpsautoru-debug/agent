@@ -12,6 +12,7 @@ import {buildSadManagementProfit} from './yandex-contribution-core.mjs?v=2026120
 import {reconcileYandexSharedCosts} from './yandex-cost-crosswalk-core.mjs';
 import {collectYandexRealizationCandidates} from './yandex-realization-cost-evidence.mjs';
 import {ownerFnsTaxReference} from './owner-fns-tax-reference.mjs';
+import {allocateEntityTotal} from './entity-allocation.mjs';
 const labels={ozon:'Ozon',wb:'Wildberries',yandex:'Яндекс Маркет'};
 const money=x=>Number.isSafeInteger(x)?new Intl.NumberFormat('ru-RU',
  {style:'currency',currency:'RUB'}).format(x/100):'Нет данных';
@@ -344,6 +345,25 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
   pnl.knownChannelCount+' из 3 каналов · до общих расходов и АУСН',
   pnl.knownChannelCount===3?'':'Не закрыто'));
  root.append(cards);
+ const allocationPanel=el('section','executive-pnl-summary');
+ allocationPanel.append(el('h3','','Распределение общих расходов по выручке'));
+ const basis={...interim.revenueBasis};
+ const tax=interim.tax,retail=tax?.wb?.retailReportAudit;
+ if(tax?.month===pnl.month&&tax.ozon?.status==='estimate_sales_less_returns_only'&&Number.isSafeInteger(tax.ozon.incomeKopecks)&&tax.ozon.incomeKopecks>=0)basis.ozon=tax.ozon.incomeKopecks;
+ if(tax?.month===pnl.month&&interim.wbFullPeriod===true&&retail?.status==='report_retail_amounts_matched'&&retail.reports===tax.wb.apiReports&&Number.isSafeInteger(retail.grossRetailKopecks)&&retail.grossRetailKopecks>=0)basis.wb=retail.grossRetailKopecks;
+ const historical=interim.historicalAllocation;
+ if(pnl.month==='2026-10'&&historical?.month===pnl.month)Object.assign(basis,historical.revenue);
+ let split=null;
+ if(Number.isSafeInteger(pnl.sharedExpenseTotalKopecks))try{split=allocateEntityTotal({totalKopecks:pnl.sharedExpenseTotalKopecks,amounts:basis,eligibleChannels:['ozon','wb','yandex'],source:pnl.month==='2026-10'?'historical_owner_allocation':'monthly_sales_report_basis'});}catch{}
+ for(const ch of pnl.channels){
+  const row=el('div','executive-pnl-row');
+  const share=split?.allocations?.[ch.id];
+  row.append(el('span','',labels[ch.id]+' · выручка '+money(basis[ch.id])),el('strong','',money(share)));
+  allocationPanel.append(row);
+  if(Number.isSafeInteger(share)&&Number.isSafeInteger(ch.profitKopecks))allocationPanel.append(el('small','','После доли общих расходов, до АУСН: '+money(ch.profitKopecks-share)));
+ }
+ allocationPanel.append(el('p','',split?.status==='allocated_management_only'?'Управленческое распределение; общие расходы в итоговой прибыли вычитаются только один раз. Не налоговая база.':'Распределение не выполнено: '+(split?.missingChannels?.map(k=>labels[k]).join(', ')||'нет полного регистра расходов или положительной выручки')+'. Неполные источники не заменяются нулём.'));
+ root.append(allocationPanel);
  const summary=el('section','executive-pnl-summary');
  summary.setAttribute('aria-label','Итог бизнеса');
  const taxKnown=pnl.taxesComplete===true&&Number.isSafeInteger(pnl.taxTotalKopecks);
@@ -457,7 +477,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
   if(notice)notice.textContent='Обновляем Ozon, Wildberries и Яндекс за '+month+'…';
   const base={month,channels:{},sharedExpenses:[],taxes:[],
     completeSources:false};
-  const interim={};
+  const interim={revenueBasis:{}};
   const sourceNotes={
     ozon:'Ожидает расчёт по сверенным данным.',
     wb:'Данные прибыли пока не подтверждены.',
@@ -478,6 +498,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
     const sad=buildSadManagementProfit(month,{services,payments},realizations,ozon?.configuration?.expenses,costs);
     if(id!==serial||monthInput.value!==month)return;
     interim.sadManagement=sad;
+    if(['management_calculated','management_direct_calculated','management_direct_provisional'].includes(sad.status)&&Number.isSafeInteger(sad.revenueKopecks)&&sad.revenueKopecks>=0)interim.revenueBasis.yandex=sad.revenueKopecks;
     if(sad.status==='management_direct_provisional'&&Number.isSafeInteger(sad.operatingProfitKopecks)){
      base.channels.yandex={status:'unknown',profitKopecks:null};
      sourceNotes.yandex='САД: предварительный операционный результат '+money(sad.operatingProfitKopecks)+'. Несверенная разница услуг '+money(sad.serviceDifferenceKopecks)+'. Не включено в подтверждённую сводную прибыль.';
@@ -550,6 +571,8 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
       if(!response.ok)throw Error('source_unavailable');
       const data=await response.json();
       const ozon=summarizeOzonProvisionalProfit(month,data);
+       const saved=data.configuration?.expenses?.allocation;
+       if(month==='2026-10'&&saved?.month===month&&saved.method==='revenue'&&saved.revenue?.avito===0&&saved.revenue?.offline===0)interim.historicalAllocation=saved;
       if(ozon.status==='provisional_known_cost_result'){
        base.channels.ozon={status:'known_cost_result',
          profitKopecks:ozon.beforeAllocationKopecks};
@@ -574,7 +597,9 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
        method:'GET',credentials:'same-origin',cache:'no-store',
        signal:AbortSignal.timeout(16000)});
       if(!response.ok)throw Error('wb_month_settlement_unavailable');
-      const wb=validateDashboardWbMonth(await response.json(),month);
+      const raw=await response.json();
+      interim.wbFullPeriod=raw.month===month&&raw.reportPeriodCovered===true&&raw.settlementReconciled===true;
+      const wb=validateDashboardWbMonth(raw,month);
       interim.wb=wb;
       if(wb.managementCost?.status==='known_cost_result'){
        base.channels.wb={
