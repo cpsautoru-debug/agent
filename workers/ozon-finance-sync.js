@@ -397,7 +397,13 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       matchedSkuCount:[...matchedSkus].filter(s=>!missing.has(s)).length,
       knownSoldCostKopecks:cogs,missingSkus:[...missing],mismatchedOperations:mismatch,
       contributionBeforeReturnRecoveryKopecks:ready?net-cogs:null,
-      returnRows,returnRecoveryVerified:false,sharedExpensesAllocated:false,taxVerified:false,
+      returnRows,returnRecoveryVerified:false,
+      returnRecoveryPolicy:'owner_approved_conservative_2026-12-01',
+      appliedReturnRecoveryKopecks:0,
+      estimatedTaxRateBps:800,
+      estimatedTaxKopecks:ready?Math.round(Math.max(0,sales+returns)*800/10000):null,
+      afterEstimatedTaxBeforeAllocationKopecks:ready?net-cogs-Math.round(Math.max(0,sales+returns)*800/10000):null,
+      sharedExpensesAllocated:false,taxVerified:false,
       finalProfitVerified:false,costVersion:doc.version,
       costSource:'dated registry plus November-only owner-approved model mapping 2026-12-01'};
   }
