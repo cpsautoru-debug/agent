@@ -114,6 +114,39 @@ function invalidDetails(path, value, parentArrayCount) {
   );
 }
 
+// Explicit API fee records only. Commission monetary fields have no type_id;
+// retain their separate evidence rather than inventing a marketplace type.
+function normalizeAdditionalFees(accrual,id) {
+  const amounts=new Map();
+  function add(sku,fee){
+    if(!isRecord(fee)||!Number.isSafeInteger(fee.type_id)||fee.type_id<0||!isRecord(fee.accrued))
+      throw new FinanceSyncError("invalid_additional_fee");
+    const key=sku+":"+fee.type_id;
+    const n=(amounts.get(key)||0)+moneyToKopecks(fee.accrued.amount,fee.accrued.currency);
+    if(!Number.isSafeInteger(n))throw new FinanceSyncError("invalid_component_amount");
+    amounts.set(key,n);
+  }
+  if(accrual.accrued_category==="POSTING"&&isRecord(accrual.posting)){
+    const products=accrual.posting.products;
+    if(products!=null&&!Array.isArray(products))throw new FinanceSyncError("invalid_posting_products");
+    for(const product of products||[]){
+      if(!isRecord(product))throw new FinanceSyncError("invalid_posting_product");
+      const services=product.delivery?.services;
+      if(services==null)continue;
+      if(!Array.isArray(services))throw new FinanceSyncError("invalid_posting_services");
+      for(const fee of services)add(skuId(product.sku),fee);
+    }
+  }
+  if(accrual.accrued_category==="NON_ITEM"&&accrual.non_item_fee!=null){
+    // Empty SKU means no product attribution. Never allocate to a fake SKU.
+    add("",accrual.non_item_fee);
+  }
+  return [...amounts].map(([key,amountKopecks])=>{
+    const i=key.lastIndexOf(":");
+    return {componentId:id+":"+key,sku:key.slice(0,i),typeId:Number(key.slice(i+1)),amountKopecks};
+  });
+}
+
 function normalizeComponents(accrual, id) {
   if (accrual.item_fees === undefined || accrual.item_fees === null) {
     return [];
@@ -242,7 +275,8 @@ function normalizeAccrual(value, requestedDate) {
     category: value.accrued_category || "UNSPECIFIED",
     unitNumber: value.unit_number || null,
     totalKopecks: moneyToKopecks(total.amount, total.currency),
-    components: normalizeComponents(value, id)
+    components: value.accrued_category === 'ITEM' || !value.accrued_category
+      ? normalizeComponents(value, id) : normalizeAdditionalFees(value,id)
   };
 }
 
