@@ -423,9 +423,12 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
   retailAudit?.status==='report_retail_amounts_matched'&&
   interim.tax?.yandex?.status===
    'delivered_orders_gross_scenario_before_cash_recognition';
+ const provisionalAll=visible.length===3&&visible.some(ch=>ch.provisional)&&interim.tax?.month===pnl.month&&trustedEstimateSource&&estimateParts.every(v=>Number.isSafeInteger(v)&&v>=0)&&Number.isSafeInteger(pnl.sharedExpenseTotalKopecks);
+ const provisionalTax=provisionalAll?estimateParts.reduce((s,v)=>s+v,0):null;
+ const provisionalProfit=provisionalAll?shownTotal-pnl.sharedExpenseTotalKopecks-provisionalTax:null;
  const estimate=trustedEstimateSource?
   calculateMarketplaceManagementScenario(pnl,estimateParts):null;
- const estimatedTaxTotal=estimate?.taxEstimateKopecks??null;
+ const estimatedTaxTotal=estimate?.taxEstimateKopecks??provisionalTax;
  // October-only owner's FNS payable takes priority over marketplace
  // proxy scenarios, but remains a planning figure for the whole IP.
  const ownerFns=ownerFnsTaxReference(pnl.month);
@@ -440,14 +443,15 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
   taxForManagement:null;
  const managementRemainder=pnl.verified===true?
   pnl.finalProfitKopecks:
-  Number.isSafeInteger(scopedRemainder)?scopedRemainder:null;
+  Number.isSafeInteger(scopedRemainder)?scopedRemainder:provisionalProfit;
  const taxHint=taxKnown?'Подтверждено':
   ownerFns?'По данным владельца · ФНС, октябрь 2026':
   Number.isSafeInteger(estimatedTaxTotal)?
    'Оценка по отчётам · даты признания дохода не сверены':'Не закрыто';
  const profitEstimateHint=pnl.verified===true?'Подтверждено':
+  Number.isSafeInteger(provisionalProfit)?'Предварительно · неполный период WB, оценка налога, возможны другие расходы':
   Number.isSafeInteger(managementRemainder)?
-   'После АУСН ФНС · управленческий расчёт, возможны другие расходы':
+   'После АУСН · управленческий расчёт, возможны другие расходы':
    'Не закрыто';
  for(const [label,value,kind,hint] of [
   ['Общие расходы',Number.isSafeInteger(pnl.sharedExpenseTotalKopecks)?
@@ -475,7 +479,7 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
  renderDetailedPnl(content,pnl,sourceNotes,interim);
  if(legacy){legacy.hidden=false;content.append(legacy);}
  details.append(content);root.append(details);
- const management={profitKopecks:managementRemainder,taxKopecks:taxForManagement,taxHint};
+ const management={profitKopecks:managementRemainder,taxKopecks:taxForManagement,taxHint,provisional:provisionalAll,profitHint:profitEstimateHint};
  root.officePnlSnapshot={pnl,interim,management};
  root.dispatchEvent(new CustomEvent('office:pnl-rendered',{bubbles:true,detail:{pnl,interim,management}}));
 }
