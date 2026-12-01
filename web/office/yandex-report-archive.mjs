@@ -147,7 +147,7 @@ export function describeYandexReportSheets(files){
     realizationCoverage.recognizedRows++;
     const stat=realizationMap.get(sku)||{shopSku:sku,
      offerName:typeof row?.offerName==='string'?
-      row.offerName.slice(0,200):'',rows:0,units:0,invalid:0};
+      row.offerName.slice(0,200):'',rows:0,units:0,invalid:0,grossKopecks:0,invalidMoneyRows:0};
     if(!stat.offerName&&typeof row?.offerName==='string')
      stat.offerName=row.offerName.slice(0,200);
     const qty=row?.[realizationKind==='delivered'?'deliveredCount':'returnedCount'];
@@ -156,6 +156,10 @@ export function describeYandexReportSheets(files){
        !Number.isSafeInteger(stat.units+qty)){
      stat.invalid++;realizationCoverage.invalidQuantityRows++;
     }else stat.units+=qty;
+    const amount=row?.[realizationKind==='delivered'?'deliveredPriceSumWithVatAndNoDiscounts':'returnPriceSumWithVatAndNoDiscounts'];
+    const kop=typeof amount==='number'?Math.round(amount*100):null;
+    if(!Number.isSafeInteger(kop)||kop<0||!Number.isSafeInteger(stat.grossKopecks+kop))stat.invalidMoneyRows++;
+    else stat.grossKopecks+=kop;
     realizationMap.set(sku,stat);
    }
   }
