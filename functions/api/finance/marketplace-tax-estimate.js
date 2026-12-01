@@ -48,11 +48,11 @@ export async function onRequestGet({request,env}){
     exclusions:['marketplace_points_and_bonus_classification',
      'tax_recognition_date','other_channels_same_taxpayer']};
   }
-  if(month==='2026-11'&&!confirmedMonth){
+  if(month>='2026-11'&&!confirmedMonth){
    try{
-    const a=await env.OZON_FINANCE_SYNC.getNovemberApiContribution();
+    const a=await env.OZON_FINANCE_SYNC.getMonthlyApiContribution(month);
     if(a?.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&a.month===month&&
-       a.source==='OZON_SELLER_API'&&a.coveredDays===30&&a.mismatchedOperations===0&&
+       a.source==='OZON_SELLER_API'&&a.periodClosed===true&&a.coveredDays===a.expectedDays&&a.expectedDays===new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate()&&a.mismatchedOperations===0&&
        [a.salesKopecks,a.returnsKopecks].every(safe)&&a.salesKopecks+a.returnsKopecks>=0){
       const income=a.salesKopecks+a.returnsKopecks;
       ozon={status:'estimate_sales_less_returns_only',source:'OZON_SELLER_API',
