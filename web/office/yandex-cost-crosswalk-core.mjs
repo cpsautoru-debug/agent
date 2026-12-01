@@ -65,7 +65,76 @@ function confirmedSources(source,month){
  }
  return result.filter(x=>normalizeCostKey(x.code));
 }
-function resultForOffer(offer,costs){
+// Permanent owner-approved exact SKU register. Append dated revisions rather than
+// replacing historical prices. An overlap is a conflict, never a guessed cost.
+export const SAD_CONFIRMED_SKU_COSTS=Object.freeze([
+ {
+  "partnerId": 149082506,
+  "shopSku": "веста_чех_подлокот1",
+  "costKopecks": 10000,
+  "validFrom": "2026-11-01",
+  "validTo": null,
+  "source": "OWNER_CONFIRMED_SAD_2026-12-01"
+ },
+ {
+  "partnerId": 149082506,
+  "shopSku": "веста кросс-серая поддержка-серые соты",
+  "costKopecks": 450000,
+  "validFrom": "2026-11-01",
+  "validTo": null,
+  "source": "OWNER_CONFIRMED_SAD_2026-12-01"
+ },
+ {
+  "partnerId": 149082506,
+  "shopSku": "карты_приора_алька_черные_соты",
+  "costKopecks": 35000,
+  "validFrom": "2026-11-01",
+  "validTo": null,
+  "source": "OWNER_CONFIRMED_SAD_2026-12-01"
+ },
+ {
+  "partnerId": 149082506,
+  "shopSku": "карты_приора_черные_соты",
+  "costKopecks": 35000,
+  "validFrom": "2026-11-01",
+  "validTo": null,
+  "source": "OWNER_CONFIRMED_SAD_2026-12-01"
+ },
+ {
+  "partnerId": 149082506,
+  "shopSku": "карты_приора_черный_квадрат",
+  "costKopecks": 35000,
+  "validFrom": "2026-11-01",
+  "validTo": null,
+  "source": "OWNER_CONFIRMED_SAD_2026-12-01"
+ },
+ {
+  "partnerId": 149082506,
+  "shopSku": "пороги приора с бортами, черный",
+  "costKopecks": 10000,
+  "validFrom": "2026-11-01",
+  "validTo": null,
+  "source": "OWNER_CONFIRMED_SAD_2026-12-01"
+ },
+ {
+  "partnerId": 149082506,
+  "shopSku": "карты_приора_серые_соты",
+  "costKopecks": 35000,
+  "validFrom": "2026-11-01",
+  "validTo": null,
+  "source": "OWNER_CONFIRMED_SAD_2026-12-01"
+ }
+].map(Object.freeze));
+function exactSadCost(offer,month){
+ const matches=SAD_CONFIRMED_SKU_COSTS.filter(x=>x.partnerId===offer.partnerId&&x.shopSku===offer.shopSku&&inMonth(x,month));
+ if(!matches.length)return null;
+ if(matches.length!==1)return {status:'cost_conflict',costKopecks:null,sources:matches.map(x=>x.source)};
+ const x=matches[0];
+ return {status:'matched_owner',costKopecks:x.costKopecks,sources:[x.source],validFrom:x.validFrom,validTo:x.validTo,category:'САД · точный артикул'};
+}
+function resultForOffer(offer,costs,month){
+ const ownerExact=exactSadCost(offer,month);
+ if(ownerExact)return ownerExact;
  const keys=[offer.shopSku,offer.name,offer.offerName,offer.catalogName]
   .map(normalizeCostKey).filter(Boolean);
  const exact=costs.filter(c=>keys.includes(normalizeCostKey(c.code))||
@@ -116,7 +185,7 @@ export function reconcileYandexSharedCosts(offers,audit,month){
   seen.add(k);
   const name=String(o.name||o.offerName||'').slice(0,250);
   return {partnerId:o.partnerId,shopSku:o.shopSku,name,
-   ...resultForOffer({...o,name},costs)};
+   ...resultForOffer({...o,name},costs,month)};
  });
  const statusCounts={};
  for(const row of rows)statusCounts[row.status]=(statusCounts[row.status]||0)+1;
