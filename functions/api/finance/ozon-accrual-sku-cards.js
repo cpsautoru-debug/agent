@@ -12,8 +12,8 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
  return async function({request,env}){
   if(request.method!=='GET')return respond(405,{code:'method_not_allowed'});
   const params=new URL(request.url).searchParams;
-  const month=params.get('month');
-  if((month!==null&&!/^202[6-9]-(0[1-9]|1[0-2])$/.test(month))||[...params.keys()].some(k=>k!=='month')||params.getAll('month').length>1)return respond(400,{code:'invalid_scope'});
+  const month=params.get('month'),all=params.get('all')==='1';
+  if((month!==null&&!/^202[6-9]-(0[1-9]|1[0-2])$/.test(month))||[...params.keys()].some(k=>!['month','all'].includes(k))||params.getAll('month').length>1||params.getAll('all').length>1||(params.has('all')&&(!all||month===null)))return respond(400,{code:'invalid_scope'});
   if(!env?.OZON_FINANCE_DB||!env.OFFICE_SESSION_SECRET||
      !env.OFFICE_ALLOWED_EMAIL||!env.OZON_FINANCE_SYNC)return respond(503,{code:'configuration_unavailable'});
   try{
@@ -33,7 +33,7 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
      return respond(503,{code:'ozon_profit_cost_source_unavailable'});
    const priced=new Set(profit.value.entries.filter(x=>x.status==='confirmed')
     .map(x=>String(x.sku)));
-   const missingRows=rows.filter(x=>month===null?!priced.has(String(x.sku)):!profit.value.entries.some(e=>String(e.sku)===String(x.sku)&&e.status==='confirmed'&&e.validFrom<=x.first_date&&(e.validTo===null||e.validTo>=x.last_date)));
+   const missingRows=all?rows:rows.filter(x=>month===null?!priced.has(String(x.sku)):!profit.value.entries.some(e=>String(e.sku)===String(x.sku)&&e.status==='confirmed'&&e.validFrom<=x.first_date&&(e.validTo===null||e.validTo>=x.last_date)));
    const skus=missingRows.map(x=>String(x.sku));
    if(skus.some(x=>!/^\d{1,18}$/.test(x))||new Set(skus).size!==skus.length)
     return respond(503,{code:'invalid_sku_catalog'});
