@@ -7,7 +7,7 @@ import {reconcileYandexRealizationCosts,collectYandexRealizationCandidates,
  buildYandexSafeSkuEvidence,applicableYandexCampaigns}
  from './yandex-realization-cost-evidence.mjs';
 import {buildYandexPreliminaryContribution,buildSadManagementProfit}
- from './yandex-contribution-core.mjs';
+ from './yandex-contribution-core.mjs?v=20261201-sad-monthly';
 import {buildYandexMonthlyEvidence} from './yandex-month-evidence.mjs';
 // Matches only official October order SKUs, not every listed product.
 // The page is a read-only reconciliation surface; all prices are per unit.
@@ -99,9 +99,11 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    card.append(el(documentRef,'p','Себестоимость доставленных товаров: '+money(data.deliveredManufacturingCostKopecks)));
    card.append(el(documentRef,'h4','Промежуточный результат до возвратов и отдельных услуг: '+money(data.reviewContributionBeforeReturnsKopecks)));
    const pnl=buildSadManagementProfit(latestCosts.month,sources,latestCosts.realizationReports,expenseEvidence.get(latestCosts.month),latestCosts.costAudit);
-   if(pnl.status==='management_calculated'){
+   if(['management_calculated','management_direct_calculated'].includes(pnl.status)){
     for(const [label,value] of [['Реализация за вычетом возврата',pnl.revenueKopecks],['Услуги Маркета',pnl.servicesKopecks],['Совместные акции',pnl.promotionKopecks],['Себестоимость',pnl.costKopecks],['Общие расходы',pnl.overheadKopecks]])card.append(el(documentRef,'p',label+': '+money(value)));
-    card.append(el(documentRef,'h4','Управленческая прибыль САД · до налога: '+money(pnl.profitBeforeEntityTaxKopecks)));
+    card.append(el(documentRef,'h4','Операционный результат САД · до общих расходов и налога: '+money(pnl.operatingProfitKopecks)));
+    if(pnl.status==='management_calculated')card.append(el(documentRef,'h4','Управленческая прибыль САД · до налога: '+money(pnl.profitBeforeEntityTaxKopecks)));
+    else card.append(el(documentRef,'p','Прибыль после общих расходов ожидает распределения; неизвестная сумма не заменяется нулём.'));
     card.append(el(documentRef,'p',pnl.warning));
     view.prepend(card);return;
    }
