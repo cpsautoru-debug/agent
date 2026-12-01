@@ -416,6 +416,31 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       ret.condition='unknown';
       ret.recoveryVerified=false;
     }
+    // Financial promotion charges already included in net settlement.
+    // Do not conflate total seller sales with ad-attributed orders.
+    const adRows=await db.prepare(`
+      SELECT t.name,c.sku,SUM(c.amount_kopecks) amount
+      FROM ozon_api_accrual_components c JOIN ozon_api_accruals a USING(accrual_id)
+      JOIN ozon_api_accrual_types t ON t.type_id=c.type_id
+      WHERE a.period=? AND a.source='ozon_seller_api' AND t.name IN ('PayPerClick','Promotion')
+      GROUP BY t.name,c.sku
+    `).bind(month).all();
+    const adTypes=new Map(),adSku=new Map();
+    let adTotal=0,adUnallocated=0;
+    for(const row of adRows.results||[]){
+      if(!Number.isSafeInteger(row.amount))throw Error('advertising_amount_invalid');
+      const expense=-row.amount;adTotal+=expense;
+      adTypes.set(row.name,(adTypes.get(row.name)||0)+expense);
+      if(skuAnalytics.has(String(row.sku)))adSku.set(String(row.sku),(adSku.get(String(row.sku))||0)+expense);
+      else adUnallocated+=expense;
+    }
+    const promotionEvidence={source:'OZON_FINANCE_ACCRUALS',coveredDays:coverage?.days??0,expectedDays:days,
+      complete:closed&&coverage?.days===days&&mismatch===0,
+      expenseKopecks:adTotal,unallocatedKopecks:adUnallocated,
+      byType:[...adTypes].map(([type,expenseKopecks])=>({type,expenseKopecks})),
+      bySku:[...adSku].map(([sku,expenseKopecks])=>({sku,expenseKopecks})),
+      shareOfAllSalesBps:sales>0?Math.round(adTotal/sales*10000):null,
+      includedInSettlement:true,attributedSalesVerified:false};
     const ready=closed&&coverage?.days===days&&mismatch===0&&missing.size===0&&soldUnits>0;
     return {target:store.TEST_PROFIT_DATABASE_ID,month,source:'OZON_SELLER_API',
       status:'provisional',records:result.results.length,coveredDays:coverage?.days??0,expectedDays:days,periodClosed:closed,
@@ -424,6 +449,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       matchedSkuCount:[...matchedSkus].filter(s=>!missing.has(s)).length,
       knownSoldCostKopecks:cogs,missingSkus:[...missing],carriedCostSkus:[...carriedCostSkus],carriedCostsVerified:false,mismatchedOperations:mismatch,
       contributionBeforeReturnRecoveryKopecks:ready?net-cogs:null,
+      promotionEvidence,
       skuAnalytics:[...skuAnalytics.values()].map(x=>({...x,marginBeforeOtherFeesKopecks:x.costComplete?x.salesKopecks+x.returnsKopecks+x.saleCommissionKopecks-x.knownSoldCostKopecks:null})),
       returnRows,returnRecoveryVerified:false,
       returnRecoveryPolicy:'owner_approved_conservative_2026-12-01',
