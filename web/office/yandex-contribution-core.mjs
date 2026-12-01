@@ -141,13 +141,16 @@ export function buildSadManagementProfit(month,sources,realizations,allocationDo
  const paidServices=-sum(['Оплата услуг Маркета']);
  const promo=-sum(['Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях']);
  const earlyPayoutKopecks=sum(['Досрочная выплата']);
- if((historical&&(services!==5277580||promo!==13012944))||paidServices!==services||earlyPayoutKopecks!==0)return {...fail('service_or_promo_mismatch'),diagnostics:{servicesKopecks:services,paidServicesKopecks:paidServices,serviceDifferenceKopecks:services-paidServices,promotionKopecks:promo,earlyPayoutKopecks,revenueKopecks:gross-returned,costKopecks:costs.totalDeliveredCostKopecks}};
+ if((historical&&(services!==5277580||promo!==13012944))||(historical&&paidServices!==services)||earlyPayoutKopecks!==0)return {...fail('service_or_promo_mismatch'),diagnostics:{servicesKopecks:services,paidServicesKopecks:paidServices,serviceDifferenceKopecks:services-paidServices,promotionKopecks:promo,earlyPayoutKopecks,revenueKopecks:gross-returned,costKopecks:costs.totalDeliveredCostKopecks}};
  // Plus compensation reversals belong to the payment reconciliation, not a second service expense.
  const plusReversalKopecks=sum(['Возврат баллов за скидку Яндекс Плюс']);
  const operating=gross-returned-services-promo-costs.totalDeliveredCostKopecks;
  if(!Number.isSafeInteger(operating))return fail('amount_overflow');
- const direct={status:'management_direct_calculated',month,plusReversalKopecks,revenueKopecks:gross-returned,servicesKopecks:services,promotionKopecks:promo,costKopecks:costs.totalDeliveredCostKopecks,returnedValueKopecks:costs.totalReturnedValueKopecks,operatingProfitKopecks:operating,overheadKopecks:null,profitBeforeEntityTaxKopecks:null,verifiedNetProfit:false,warning:'Управленческий расчёт по реализации и операциям месяца; возврат без восстановления себестоимости. Общие расходы и налог отдельно. Возврат компенсации Плюса отражён в сверке платежей; связь с периодом реализации требует проверки.'};
- if(!historical)return direct;
+ const serviceDifferenceKopecks=services-paidServices;
+ if(!Number.isSafeInteger(serviceDifferenceKopecks))return fail('amount_overflow');
+ const reconciled=serviceDifferenceKopecks===0;
+ const direct={status:reconciled?'management_direct_calculated':'management_direct_provisional',month,plusReversalKopecks,paidServicesKopecks:paidServices,serviceDifferenceKopecks,serviceReconciled:reconciled,revenueKopecks:gross-returned,servicesKopecks:services,promotionKopecks:promo,costKopecks:costs.totalDeliveredCostKopecks,returnedValueKopecks:costs.totalReturnedValueKopecks,operatingProfitKopecks:operating,overheadKopecks:null,profitBeforeEntityTaxKopecks:null,verifiedNetProfit:false,warning:'Управленческий расчёт по реализации и операциям месяца; возврат без восстановления себестоимости. Общие расходы и налог отдельно. Возврат компенсации Плюса отражён в сверке платежей; связь с периодом реализации требует проверки.'};
+ if(!historical)return reconciled?direct:{...direct,warning:direct.warning+' Начисленные услуги вычтены один раз; удержания показаны отдельно. Разница не подтверждена как задолженность. Сальдо и акции требуют сверки по периодам. Результат предварительный.'};
  const e=allocationDoc,a=e?.allocation;
  if(a?.month!==month||a.method!=='revenue'||a.revenue?.yandex!==gross-returned||a.revenue?.avito!==0||a.revenue?.offline!==0||!Array.isArray(e.items)||e.items.length!==3||!e.items.every(x=>x.scope==='business'&&x.validFrom<=month+'-01'&&(x.validTo===null||x.validTo>=month+'-31')&&Number.isSafeInteger(x.amountKopecks)&&x.amountKopecks>=0)||e.items.reduce((n,x)=>n+x.amountKopecks,0)!==5400000)return fail('allocation_missing');
  const split=allocateEntityTotal({totalKopecks:5400000,amounts:a.revenue,eligibleChannels:['ozon','wb','yandex'],source:a.source});
