@@ -57,10 +57,18 @@ if(month&&button&&body&&skuBody&&status){
      const card=node('div');card.className='sales-kpi';
      card.append(node('small',a.channel),node('strong',money(a.expense)));
      if(Number.isSafeInteger(a.ratio))card.append(node('small','Доля оборота: '+(a.ratio/100).toFixed(2)+'%'));
-     if(a.channel==='Яндекс Маркет · Сад')card.append(node('small','Скидки по акциям: '+money(a.discounts)));
+     if(a.channel==='Яндекс Маркет · Сад'){
+      card.append(node('small','Скидки по акциям: '+money(a.discounts)));
+      for(const part of sad?.byType||[]){
+       const label=part.type==='boost.json'?'Буст продаж':'Буст показов';
+       card.append(node('small',label+': '+money(part.expenseKopecks)));
+       if(Number.isSafeInteger(part.confirmedSadKopecks))card.append(node('small','Из них подтверждено для Сад: '+money(part.confirmedSadKopecks)));
+       if(Number.isSafeInteger(part.unassignedKopecks))card.append(node('small','Без привязки к магазину: '+money(part.unassignedKopecks)));
+      }
+     }
      card.append(node('small',a.description));adGrid.append(card);
     }
-    adNote.textContent='Суммы не вычитаются повторно из прибыли. ДРР кампаний, ROAS и CTR — Н/Д: нет проверенных рекламных продаж и показов.';
+    adNote.textContent='Расходы Ozon и Яндекс уже учитываются в финансовых отчётах; списания WB требуют сверки перед учётом. ДРР кампаний, ROAS и CTR — Н/Д: нет проверенных рекламных продаж и показов.';
     if(wb?.code==='wb_ads_scope_required')adAdvice.append(node('p','WB: требуется токен с категорией «Продвижение» (WB_ADS_API_TOKEN).'));
     else if(!validWb||validWb.code!=='wb_ads_expense'){
      const errors={wb_ads_token_missing:'отсутствует токен',wb_ads_rate_limited:'лимит запросов WB',wb_ads_upstream_unavailable:'ошибка ответа WB',wb_ads_source_unavailable:'ошибка получения или обработки ответа',wb_ads_invalid_rows:'формат строк не прошёл проверку',unauthorized:'требуется вход',forbidden:'нет прав владельца'};
