@@ -57,7 +57,12 @@ export async function onRequestGet({request,env}){
     }catch{/* Partial data must not become a matched signal. */}
   }
   readiness.dailyParity=dailyParity;
-  return json({result,readiness,configuration,versions:data.versions,audit:data.audit,target:data.target});
+  let apiContribution=null;
+  if(month==='2026-11'&&!configuration.month){
+    try{apiContribution=target(await rpc.getNovemberApiContribution());}
+    catch{apiContribution={status:'unavailable',finalProfitVerified:false};}
+  }
+  return json({result,readiness,configuration,versions:data.versions,audit:data.audit,target:data.target,apiContribution});
  }catch(error){return failure(error);}
 }
 export async function onRequestPost({request,env}){
