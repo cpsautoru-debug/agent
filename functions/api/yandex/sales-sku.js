@@ -41,18 +41,21 @@ export function createSadSalesSku({audit=auditReport,now=Date.now}={}){
   const [services,payments]=await Promise.all([load('services'),load('payments')]);
   const sheets=services?.sheets;
   const kinds=['boost.json','cpm-boost.json'];
-  const parts=Array.isArray(sheets)?kinds.map(k=>{
+  const parts=kinds.map(k=>{
+   if(!Array.isArray(sheets))return {type:k,expenseKopecks:null,reason:'services_archive_unavailable'};
    const matches=sheets.filter(s=>s.sheet===k);
-   if(matches.length!==1)return null;
+   if(matches.length!==1)return {type:k,expenseKopecks:null,reason:matches.length?'duplicate_sheet':'sheet_absent'};
    const s=matches[0],v=s.sumFields?.servicePrice;
-   return s.recognizedShopRows===s.rows&&Array.isArray(s.shops)&&s.shops.every(x=>x.partnerId===149082506)&&v?.present===s.rows&&v.invalid===0&&Number.isSafeInteger(v.totalKopecks)?{type:k,expenseKopecks:v.totalKopecks}:null;
-  }):[];
+   if(!Number.isSafeInteger(s.rows)||s.rows<0||!v||v.present!==s.rows||v.invalid!==0||!Number.isSafeInteger(v.totalKopecks))return {type:k,expenseKopecks:null,reason:'money_incomplete'};
+   if(!Array.isArray(s.shops)||s.recognizedShopRows!==s.rows||s.shops.some(x=>x.partnerId!==149082506))return {type:k,expenseKopecks:null,reason:'shop_scope_incomplete',rows:s.rows,recognizedRows:s.recognizedShopRows};
+   return {type:k,expenseKopecks:v.totalKopecks,reason:null};
+  });
   const ps=payments?.sheets?.find(s=>s.sheet==='transaction_date.json'),ledger=ps?.paymentOrderLedger;
   const monthOf=v=>typeof v==='string'?(/^\d{2}\.\d{2}\.\d{4}$/.test(v)?v.slice(6,10)+'-'+v.slice(3,5):/^\d{4}-\d{2}-\d{2}$/.test(v)?v.slice(0,7):null):null;
   const valid=Array.isArray(ledger)&&ledger.length===ps.rows&&ledger.every(x=>x.partnerId===149082506&&Number.isSafeInteger(x.amountKopecks)&&monthOf(x.transactionDate))&&ledger.reduce((n,x)=>n+x.amountKopecks,0)===ps.sumFields?.transactionSum?.totalKopecks;
   const normalize=v=>String(v??'').normalize('NFKC').replace(/ё/g,'е').replace(/\s+/g,' ').trim().toLocaleLowerCase('ru');
   const discounts=valid?-ledger.filter(x=>monthOf(x.transactionDate)===month&&['скидка за участие в совместных акциях','возврат скидки за участие в совместных акциях'].includes(normalize(x.source))).reduce((n,x)=>n+x.amountKopecks,0):null;
-  promotion={source:'SAD_REPORT_ARCHIVES',month,paidPromotionKopecks:parts.length===2&&parts.every(Boolean)?parts.reduce((n,x)=>n+x.expenseKopecks,0):null,byType:parts.filter(Boolean),discountsKopecks:discounts,attributedSalesVerified:false,includedInExistingFinance:true};
+  promotion={source:'SAD_REPORT_ARCHIVES',month,paidPromotionKopecks:parts.length===2&&parts.every(x=>Number.isSafeInteger(x.expenseKopecks))?parts.reduce((n,x)=>n+x.expenseKopecks,0):null,byType:parts,discountsKopecks:discounts,attributedSalesVerified:false,includedInExistingFinance:true};
  }catch{}
  if(evidence.issues.length)return json(200,{code:'sad_sales_unavailable',month,reason:'quantity_coverage_incomplete',readOnly:true});
  return json(200,{code:'sad_sales_sku',month,campaignId:149082506,readOnly:true,changedRecords:0,coverageComplete:true,promotion,rows:evidence.rows.map(x=>{const gross=moneyComplete?(grossMap.get(x.shopSku)??0):null,refund=moneyComplete?(refundMap.get(x.shopSku)??0):null,cost=Number.isSafeInteger(x.costKopecks)?x.costKopecks*x.deliveredUnits:null;return {sku:x.shopSku,name:x.name,sold:x.deliveredUnits,returned:x.returnedUnits,grossKopecks:gross,refundKopecks:refund,costKopecks:cost,marginBeforeServicesKopecks:[gross,refund,cost].every(Number.isSafeInteger)?gross-refund-cost:null};})});
