@@ -62,8 +62,16 @@ if(month&&button&&body&&skuBody&&status){
     }
     adNote.textContent='Суммы не вычитаются повторно из прибыли. ДРР кампаний, ROAS и CTR — Н/Д: нет проверенных рекламных продаж и показов.';
     if(wb?.code==='wb_ads_scope_required')adAdvice.append(node('p','WB: требуется токен с категорией «Продвижение» (WB_ADS_API_TOKEN).'));
-    else if(!validWb||validWb.code!=='wb_ads_expense')adAdvice.append(node('p','WB: рекламный источник пока недоступен. Не считать расходы нулевыми.'));
-    if(!Number.isSafeInteger(summaries[2].expense))adAdvice.append(node('p','Сад: не подтверждена полнота отчётов буста. Скидки не заменяют платное продвижение.'));
+    else if(!validWb||validWb.code!=='wb_ads_expense'){
+     const errors={wb_ads_token_missing:'отсутствует токен',wb_ads_rate_limited:'лимит запросов WB',wb_ads_upstream_unavailable:'ошибка ответа WB',wb_ads_source_unavailable:'ошибка получения или обработки ответа',wb_ads_invalid_rows:'формат строк не прошёл проверку',unauthorized:'требуется вход',forbidden:'нет прав владельца'};
+     adAdvice.append(node('p','WB: '+(errors[wb?.code]||'рекламный источник пока недоступен')+'. Не считать расходы нулевыми.'));
+    }
+    const reasons={services_archive_unavailable:'архив услуг недоступен',sheet_absent:'лист отсутствует в отчёте',duplicate_sheet:'дублирование листа',money_incomplete:'неполные денежные данные',shop_scope_incomplete:'не подтверждена принадлежность всех строк магазину Сад'};
+    for(const part of sad?.byType||[]){
+     const label=part.type==='boost.json'?'Буст продаж':'Буст показов';
+     adAdvice.append(node('p','Сад · '+label+': '+money(part.expenseKopecks)+(part.reason?' — '+(reasons[part.reason]||'источник не подтверждён'):'')+'.'));
+    }
+    if(!Number.isSafeInteger(summaries[2].expense))adAdvice.append(node('p','Сад: общий расход на буст не подтверждён. Скидки не заменяют платное продвижение.'));
     const oz=channels.find(a=>a.channel==='Ozon'),e=oz?.promotion;
     if(e?.complete===true&&e.source==='OZON_FINANCE_ACCRUALS'&&Array.isArray(e.bySku)){
      const map=new Map(oz.rows.map(x=>[x.sku,x]));
