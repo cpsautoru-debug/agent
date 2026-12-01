@@ -324,6 +324,68 @@ function withTimeout(promise, timeoutMs) {
 
 export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
   // Profit data is isolated in the verified test D1. Pages only owns authentication.
+  // November owner-approved model costs, scoped to this period only.
+  // Existing dated cost documents take precedence; no historical document is overwritten.
+  async getNovemberApiContribution() {
+    const store=await import('./ozon-profit-store.js');
+    const db=this.env.OZON_FINANCE_DB;
+    const doc=await store.getProfitDocument(db,this.env.OZON_PROFIT_TARGET_ID,'costs');
+    const entries=doc.value?.entries;
+    if(!Array.isArray(entries))throw Error('profit_cost_source_unavailable');
+    const approved={
+      '280886279':420000,'497437997':420000,'6055308124':420000,
+      '6055475224':450000,'6056007697':420000,'6056033760':420000,
+      '6056100113':420000,'6082125821':420000,'6169520512':420000,
+      '6169680038':420000,'6170188579':420000,'6170368502':420000,
+      '6170817093':469700,'6242594087':450000,'737368883':319900
+    };
+    const month='2026-11';
+    const result=await db.prepare(`
+      SELECT a.accrual_id,a.operation_date,a.total_kopecks,a.accrued_category,
+        e.products_json,
+        COALESCE((SELECT SUM(c.amount_kopecks) FROM ozon_api_accrual_components c
+          WHERE c.accrual_id=a.accrual_id),0) AS fees
+      FROM ozon_api_accruals a LEFT JOIN ozon_api_posting_product_evidence e USING(accrual_id)
+      WHERE a.period=? AND a.source='ozon_seller_api'
+    `).bind(month).all();
+    const coverage=await db.prepare(`SELECT COUNT(*) AS days FROM ozon_api_sync_state
+      WHERE source='ozon_seller_api' AND sync_date BETWEEN '2026-11-01' AND '2026-11-30'
+      AND status='complete' AND page_complete=1`).first();
+    let net=0,sales=0,returns=0,commission=0,fees=0,cogs=0,soldUnits=0,returnedUnits=0,mismatch=0;
+    const missing=new Set(),soldSkus=new Set(),matchedSkus=new Set(),returnRows=[];
+    for(const row of result.results||[]){
+      net+=row.total_kopecks;fees+=row.fees;
+      let detail=row.fees;
+      const products=row.products_json===null?null:JSON.parse(row.products_json);
+      if(row.accrued_category==='POSTING'&&!Array.isArray(products))missing.add('posting:'+row.accrual_id);
+      for(const product of products||[]){
+        const price=product.sellerPriceKopecks,sku=String(product.sku),qty=product.quantity;
+        detail+=(price??0)+(product.saleCommissionKopecks??0);
+        commission+=product.saleCommissionKopecks??0;
+        if(price===null||price===0)continue;
+        if(!Number.isSafeInteger(price)||!Number.isSafeInteger(qty)||qty<=0){missing.add(sku);continue;}
+        if(price<0){returns+=price;returnedUnits+=qty;returnRows.push({accrualId:row.accrual_id,sku,date:row.operation_date,quantity:qty,amountKopecks:price});continue;}
+        sales+=price;soldUnits+=qty;soldSkus.add(sku);
+        const active=entries.filter(e=>String(e.sku)===sku&&e.validFrom<=row.operation_date&&(e.validTo===null||e.validTo>=row.operation_date));
+        const cost=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:active.length===0?approved[sku]:null;
+        if(!Number.isSafeInteger(cost)||cost<=0){missing.add(sku);continue;}
+        cogs+=qty*cost;matchedSkus.add(sku);
+      }
+      if(detail!==row.total_kopecks)mismatch++;
+    }
+    const ready=coverage?.days===30&&mismatch===0&&missing.size===0&&soldUnits>0;
+    return {target:store.TEST_PROFIT_DATABASE_ID,month,source:'OZON_SELLER_API',
+      status:'provisional',records:result.results.length,coveredDays:coverage?.days??0,
+      netKopecks:net,salesKopecks:sales,returnsKopecks:returns,commissionKopecks:commission,
+      feeKopecks:fees,soldUnits,returnedUnits,soldSkuCount:soldSkus.size,
+      matchedSkuCount:[...matchedSkus].filter(s=>!missing.has(s)).length,
+      knownSoldCostKopecks:cogs,missingSkus:[...missing],mismatchedOperations:mismatch,
+      contributionBeforeReturnRecoveryKopecks:ready?net-cogs:null,
+      returnRows,returnRecoveryVerified:false,sharedExpensesAllocated:false,taxVerified:false,
+      finalProfitVerified:false,costVersion:doc.version,
+      costSource:'dated registry plus November-only owner-approved model mapping 2026-12-01'};
+  }
+
   async getPostingSaleSkuRows(month) {
     const store = await import('./ozon-profit-store.js');
     const {monthBounds} = await import('../functions/api/ozon/profit-model.js');
