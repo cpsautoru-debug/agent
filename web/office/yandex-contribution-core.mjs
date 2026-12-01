@@ -140,7 +140,8 @@ export function buildSadManagementProfit(month,sources,realizations,allocationDo
  const sum=names=>period.filter(x=>historical?names.includes(x.source):names.some(n=>normalize(n)===normalize(x.source))).reduce((a,b)=>a+b.amountKopecks,0);
  const paidServices=-sum(['Оплата услуг Маркета']);
  const promo=-sum(['Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях']);
- if((historical&&(services!==5277580||promo!==13012944))||paidServices!==services||sum(['Досрочная выплата'])!==0)return fail('service_or_promo_mismatch');
+ const earlyPayoutKopecks=sum(['Досрочная выплата']);
+ if((historical&&(services!==5277580||promo!==13012944))||paidServices!==services||earlyPayoutKopecks!==0)return {...fail('service_or_promo_mismatch'),diagnostics:{servicesKopecks:services,paidServicesKopecks:paidServices,serviceDifferenceKopecks:services-paidServices,promotionKopecks:promo,earlyPayoutKopecks,revenueKopecks:gross-returned,costKopecks:costs.totalDeliveredCostKopecks}};
  // Plus compensation reversals belong to the payment reconciliation, not a second service expense.
  const plusReversalKopecks=sum(['Возврат баллов за скидку Яндекс Плюс']);
  const operating=gross-returned-services-promo-costs.totalDeliveredCostKopecks;
