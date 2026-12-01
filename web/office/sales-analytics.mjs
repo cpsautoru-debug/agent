@@ -11,7 +11,7 @@ if(month&&button&&body&&skuBody&&status){
  const currentMonth=()=>new Date().toISOString().slice(0,7);
  month.value=previousClosedMonth(currentMonth());month.max=month.value;
  const daily=by('salesAnalyticsDailyRows');
- const ranking=document.createElement('section');ranking.id='salesUnifiedRanking';skuBody.closest('table')?.after(ranking);
+ const ranking=document.createElement('section');ranking.id='salesUnifiedRanking';const technical=skuBody.closest('details')||skuBody.closest('table');technical?.before(ranking);
  const clear=()=>{ranking.replaceChildren();generation++;daily?.replaceChildren();body.replaceChildren();skuBody.replaceChildren();button.disabled=false;status.textContent='Выберите закрытый месяц и нажмите «Загрузить аналитику».';};
  month.addEventListener('change',clear);window.addEventListener('hashchange',clear);
  button.addEventListener('click',async()=>{
@@ -22,6 +22,10 @@ if(month&&button&&body&&skuBody&&status){
     let [a,b]=await Promise.all([load(path,adapt,m),load(path,adapt,prev)]);if(g!==generation)return;
     if(adapt===adaptWb&&a.sold===null){a=await load('/api/wb/sales-sku',(m,d)=>attachWbSku(m,a,d),m);if(g!==generation)return;}
     if(adapt===adaptYandex){a=await load('/api/yandex/sales-sku',(m,d)=>attachSadSku(m,a,d),m);if(g!==generation)return;}
+    if(adapt===adaptOzon&&a.rows.length){
+     try{const response=await fetch('/api/finance/ozon-accrual-sku-cards?month='+encodeURIComponent(m)+'&all=1',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000)});const data=await response.json();if(response.ok&&data.code==='ozon_accrual_sku_cards'&&data.source==='OZON_SELLER_API_CURRENT'&&Array.isArray(data.items)){const names=new Map(data.items.map(x=>[String(x.sku),x.name]));a={...a,rows:a.rows.map(x=>({...x,name:names.get(x.sku)||x.name}))};}}catch{}
+     if(g!==generation)return;
+    }
     channels.push(a);
     const c=compareAmounts(a,b);
     row(body,[a.channel,a.meaning,money(a.amount),money(b.amount),c?money(c.delta):'Н/Д',c?.bps!=null?(c.bps/100).toFixed(1)+'%':'Н/Д',number(a.sold),number(a.returned),returnRatio(a.sold,a.returned)===null?'Н/Д':(100*returnRatio(a.sold,a.returned)).toFixed(1)+'%']);
@@ -29,11 +33,39 @@ if(month&&button&&body&&skuBody&&status){
     for(const s of rankSalesRows(a.rows)){const v=abc.get(s.sku);row(skuBody,[a.channel,s.sku,s.name,number(s.sold),number(s.returned),v?.group||'Н/Д',v?(v.share*100).toFixed(1)+'%':'Н/Д',returnRatio(s.sold,s.returned)===null?'Н/Д':(100*returnRatio(s.sold,s.returned)).toFixed(1)+'%',salesSignal({...s,group:v?.group})]);}
     if(daily&&adapt===adaptOzon){if(a.daily)for(const day of a.daily)row(daily,[day.date,day.sold,day.returned]);else row(daily,['Нет подтверждённой динамики','Н/Д','Н/Д']);}
    }
-   const heading=document.createElement('h3');heading.textContent='Единый ABC-рейтинг предложений по продажам';ranking.append(heading);
-   const note=document.createElement('p');note.textContent='ABC по штукам среди доступных предложений: A — первые 80%, B — следующие 15%, C — остальные. Один товар на разных площадках считается отдельным предложением. Неполные периоды не скрываются.';ranking.append(note);
-   const table=(title,headers,rows)=>{const h=document.createElement('h4');h.textContent=title;ranking.append(h);const t=document.createElement('table'),head=document.createElement('thead'),tr=document.createElement('tr');for(const s of headers){const th=document.createElement('th');th.textContent=s;tr.append(th);}head.append(tr);t.append(head);const b=document.createElement('tbody');for(const values of rows)row(b,values);t.append(b);ranking.append(t);};
-   table('Все площадки',['Предложение','Название','Продано','ABC','Доля','Источник'],unifiedOfferRanking(channels).map(x=>[x.sku,x.name,number(x.sold),x.group,(x.share*100).toFixed(1)+'%',x.sourceStatus==='api_partial'?'Неполный период':'Доступные данные']));
-   for(const a of channels){const ranked=rankMarginWithinChannel(a.rows);table(a.channel+' · маржинальный рейтинг',['Артикул','Товар','Продано','Маржа, ₽','База расчёта'],ranked.map(x=>[x.sku,x.name,number(x.sold),money(x.margin),x.basis]));if(!ranked.length){const n=document.createElement('p');n.textContent='Нет сопоставленных финансовых данных по артикулам.';ranking.append(n);}}
+   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+   ranking.className='sales-compact-ranking';
+   const kpis=node('div');kpis.className='sales-kpi-grid';
+   const known=channels.filter(a=>Number.isSafeInteger(a.sold)&&Number.isSafeInteger(a.returned));
+   for(const [label,value] of [['Продано',known.length?known.reduce((n,a)=>n+a.sold,0)+' шт.':'Н/Д'],['Возвраты',known.length?known.reduce((n,a)=>n+a.returned,0)+' шт.':'Н/Д'],['Источники',known.length+' из 3']]){
+    const card=node('div');card.className='sales-kpi';card.append(node('small',label),node('strong',value));kpis.append(card);
+   }
+   ranking.append(kpis,node('h3','Рейтинг товаров'));
+   const controls=node('div');controls.className='sales-ranking-controls';
+   const select=(label,options)=>{const wrap=node('label',label),s=node('select');for(const [v,t] of options){const o=node('option',t);o.value=v;s.append(o);}wrap.append(s);controls.append(wrap);return s;};
+   const channel=select('Площадка',[['all','Все площадки'],...channels.map(a=>[a.channel,a.channel])]);
+   const sort=select('Сортировка',[['sold','По продажам'],['margin','По марже'],['returns','По возвратам']]);
+   const abc=select('Группа ABC',[['all','Все группы'],['A','A'],['B','B'],['C','C']]);
+   const search=node('input');search.type='search';search.placeholder='Название или артикул';search.setAttribute('aria-label','Поиск товара');controls.append(search);ranking.append(controls);
+   const info=node('p');ranking.append(info);
+   const viewport=node('div');viewport.className='sales-ranking-scroll';const table=node('table'),head=node('thead'),tr=node('tr');for(const t of ['Товар / площадка','Продано','Возвраты','ABC','Маржа, ₽'])tr.append(node('th',t));head.append(tr);const tbody=node('tbody');table.append(head,tbody);viewport.append(table);ranking.append(viewport);
+   const more=node('button','Показать ещё');more.type='button';more.className='button light';ranking.append(more);
+   const all=unifiedOfferRanking(channels);let limit=10;
+   function draw(){
+    if(sort.value==='margin'&&channel.value==='all'){channel.value=channels.find(a=>a.rows.some(x=>Number.isSafeInteger(x.margin)))?.channel||'all';}
+    const q=search.value.trim().toLocaleLowerCase('ru');
+    let rows=all.filter(x=>(channel.value==='all'||x.channel===channel.value)&&(abc.value==='all'||x.group===abc.value)&&(!q||(x.name+' '+x.sku).toLocaleLowerCase('ru').includes(q)));
+    if(sort.value==='margin')rows=rankMarginWithinChannel(rows);else if(sort.value==='returns')rows.sort((a,b)=>b.returned-a.returned||b.sold-a.sold);
+    tbody.replaceChildren();
+    for(const x of rows.slice(0,limit)){
+     const tr=node('tr'),product=node('td');product.append(node('strong',x.name||x.sku.slice(x.channel.length+2)),node('small',x.sku));tr.append(product);
+     for(const v of [number(x.sold),number(x.returned),x.group,money(x.margin)])tr.append(node('td',v));tbody.append(tr);
+    }
+    more.hidden=rows.length<=limit;
+    info.textContent='Показано '+Math.min(limit,rows.length)+' из '+rows.length+'. ABC по штукам среди доступных предложений. '+(sort.value==='margin'?'Маржа только внутри одной площадки: '+(rows[0]?.basis||'нет данных')+'. ':'')+'WB: неполный период, если отчёт ещё не закрыт. Названия Ozon — текущие карточки.';
+   }
+   for(const control of [channel,sort,abc,search])control.addEventListener(control===search?'input':'change',()=>{limit=10;draw();});
+   more.addEventListener('click',()=>{limit+=10;draw();});draw();
    status.textContent='Показаны доступные данные за '+m+' и '+prev+'. Н/Д — нет подтверждённого значения. Суммы разных каналов не складываются. Н/Д за предыдущий месяц — нет подтверждённого сопоставимого отчёта. Возвраты относятся к периоду, не к когорте продаж.';
   }finally{if(g===generation)button.disabled=false;}
  });
