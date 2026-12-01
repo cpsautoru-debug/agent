@@ -176,10 +176,33 @@ export function createWbMonthSettlement({now=Date.now}={}){
     }
     if(![known,sold,returned,matchedUnits].every(Number.isSafeInteger))throw Error('wb_cost_overflow');
     const partial=settlement.partialAfterWbChargesKopecks;
+    // SKU attribution uses the same completed reports as the settlement.
+    // Empty/unknown article fees remain unallocated, not assigned arbitrarily.
+    const attributed=await db.prepare(`SELECT r.vendor_code sku,
+      SUM(CASE WHEN r.seller_oper_name='Продажа' THEN r.quantity ELSE 0 END) sold,
+      SUM(CASE WHEN r.seller_oper_name='Возврат' THEN r.quantity ELSE 0 END) returned,
+      SUM(CASE WHEN r.seller_oper_name='Продажа' THEN r.for_pay_kop WHEN r.seller_oper_name='Возврат' THEN -r.for_pay_kop ELSE 0 END) payout,
+      SUM(r.delivery_service_kop+r.paid_storage_kop+r.deduction_kop+r.penalty_kop+r.paid_acceptance_kop) fees
+      FROM wb_finance_api_rows r JOIN wb_finance_api_reports p USING(account_id,report_id)
+      WHERE p.account_id=? AND p.date_from>=? AND p.date_to<? AND p.status='complete'
+      GROUP BY r.vendor_code LIMIT 10001`).bind(WB_ACCOUNT,start,end).all();
+    const costBySku=new Map();
+    for(const l of lines)costBySku.set(l.vendorCode,(costBySku.get(l.vendorCode)||0)+l.soldUnits*l.unitCostKopecks);
+    let skuAnalytics=null,unallocatedKopecks=null;
+    const grouped=attributed.results;
+    if(Array.isArray(grouped)&&grouped.length<=10000&&grouped.every(r=>[r.sold,r.returned,r.payout,r.fees].every(Number.isSafeInteger))&&
+       grouped.reduce((n,r)=>n+r.payout-r.fees,0)===partial&&grouped.reduce((n,r)=>n+r.sold,0)===sold&&grouped.reduce((n,r)=>n+r.returned,0)===returned){
+      skuAnalytics=grouped.filter(r=>typeof r.sku==='string'&&r.sku.trim()).map(r=>({
+        sku:r.sku,soldUnits:r.sold,returnedUnits:r.returned,productPayoutKopecks:r.payout,attributedFeesKopecks:r.fees,
+        knownSoldCostKopecks:costBySku.get(r.sku)??0,costComplete:!missing.has(r.sku),
+        contributionBeforeUnallocatedFeesKopecks:missing.has(r.sku)?null:r.payout-r.fees-(costBySku.get(r.sku)??0)
+      }));
+      unallocatedKopecks=grouped.filter(r=>typeof r.sku!=='string'||!r.sku.trim()).reduce((n,r)=>n+r.payout-r.fees,0);
+    }
     const scenario={status:missing.size?'missing_costs':'provisional',source:'WB_API_AND_OWNER_COST_REFERENCES',
       coveredDaysByType:settlement.coveredDaysByType,soldUnits:sold,returnedUnits:returned,matchedUnits,
       knownSoldCostKopecks:known,missingArticles:[...missing].map(([vendorCode,quantity])=>({vendorCode,quantity})),
-      costLines:lines,returnRecoveryKopecks:0,
+      costLines:lines,skuAnalytics,unallocatedKopecks,returnRecoveryKopecks:0,
       contributionKopecks:missing.size===0&&Number.isSafeInteger(partial)?partial-known:null,
       finalProfitVerified:false};
     return json(200,{...settlement,apiContribution:scenario});
