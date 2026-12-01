@@ -72,9 +72,11 @@ export async function onRequestPost({request,env}){
  try{
   const campaigns=await listYandexCampaigns(env);
   const scope=selectedBusiness(campaigns);
-  const selected=params.campaignId===undefined?scope.campaignIds:
+  const active=params.month>='2026-10'?[149082506]:scope.campaignIds;
+  if(!active.every(id=>scope.campaignIds.includes(id)))return json(400,{code:'sad_campaign_not_accessible'});
+  const selected=params.campaignId===undefined?active:
     Number.isSafeInteger(params.campaignId)&&
-     scope.campaignIds.includes(params.campaignId)?[params.campaignId]:null;
+     active.includes(params.campaignId)?[params.campaignId]:null;
   if(!selected)return json(400,{code:'campaign_not_accessible'});
   // Goods realization is legally shop-scoped (campaignId/year/month);
   // the three existing united reports are business-scoped. Never combine
@@ -95,7 +97,7 @@ export async function onRequestPost({request,env}){
   return json(200,{code:'yandex_report_requested',
    month:params.month,reportType:params.reportType,
    businessId:scope.businessId,campaignCount:selected.length,
-   campaignIds:selected,legalEntity:'ООО · оба магазина одного владельца',
+   campaignIds:selected,legalEntity:params.month>='2026-10'?'ИП · САД':'Исторический период',
    reportId,status:'PENDING',financialPnlVerified:false,
    profitKopecks:null,
    note:'Yandex is generating source data; no financial results can be claimed yet.'});
