@@ -8,7 +8,7 @@ import {yandexPnlCardMetric} from './yandex-pnl-card.mjs?v=20261124-margin-first
 import {loadYandexCostSnapshot} from './yandex-snapshot-dashboard.mjs?v=20261125-order-id-delivery-cohort';
 import {applyYandexCostToChannels} from './marketplace-channel-scope.mjs?v=20261125-order-id-delivery-cohort';
 import {readOctoberBusinessOverhead} from './business-overhead-core.mjs';
-import {buildSadManagementProfit} from './yandex-contribution-core.mjs?v=20261130-sad-closeout';
+import {buildSadManagementProfit} from './yandex-contribution-core.mjs?v=20261201-sad-monthly';
 import {reconcileYandexSharedCosts} from './yandex-cost-crosswalk-core.mjs';
 import {collectYandexRealizationCandidates} from './yandex-realization-cost-evidence.mjs';
 import {ownerFnsTaxReference} from './owner-fns-tax-reference.mjs';
@@ -465,22 +465,22 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
   };
   let error=null,wbError=null;
   async function readSadCloseout(){
-   if(month!=='2026-10')return;
+   if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||month<'2026-10')return;
    const get=async(path)=>{const res=await fetcher(path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(30000)});if(!res.ok)throw Error('source_unavailable');return res.json();};
    try{
     const jobs=await get('/api/yandex/report-jobs?month='+month);
     if(jobs.code!=='yandex_report_jobs_saved'||jobs.readOnly!==true||!Array.isArray(jobs.jobs))return;
     const report=(scope,type)=>{const found=jobs.jobs.filter(x=>x.month===month&&x.scope===scope&&x.reportType===type&&x.status==='DONE');if(found.length!==1)throw Error('report_missing');return get('/api/yandex/report-audit?reportId='+encodeURIComponent(found[0].reportId));};
-    const [real,services,payments,audit,ozon]=await Promise.all([report('149082506','realization'),report('all','services'),report('all','payments'),get('/api/finance/cost-audit?month='+month),get('/api/ozon/profit?month='+month)]);
-    if(ozon.target!=='ce9dd331-929d-4c3e-9073-368de3346bc9'||ozon.result?.month!==month)return;
+    const [real,services,payments,audit,ozon]=await Promise.all([report('149082506','realization'),report('all','services'),report('all','payments'),get('/api/finance/cost-audit?month='+month),month==='2026-10'?get('/api/ozon/profit?month='+month):Promise.resolve(null)]);
+    if(month==='2026-10'&&(ozon?.target!=='ce9dd331-929d-4c3e-9073-368de3346bc9'||ozon.result?.month!==month))return;
     const realizations={149082506:real};
     const costs=reconcileYandexSharedCosts(collectYandexRealizationCandidates(realizations,month),audit,month);
-    const sad=buildSadManagementProfit(month,{services,payments},realizations,ozon.configuration.expenses,costs);
+    const sad=buildSadManagementProfit(month,{services,payments},realizations,ozon?.configuration?.expenses,costs);
     if(id!==serial||monthInput.value!==month)return;
     interim.sadManagement=sad;
-    if(sad.status!=='management_calculated'){sourceNotes.yandex='САД: '+sad.reason;return;}
-    base.channels.yandex={status:'known_cost_result',profitKopecks:sad.profitBeforeEntityTaxKopecks+sad.overheadKopecks};
-    sourceNotes.yandex='САД: услуги и акции учтены однократно, возврат без восстановления себестоимости. После распределённых расходов: '+money(sad.profitBeforeEntityTaxKopecks)+'. Полный аудит не завершён.';
+    if(!['management_calculated','management_direct_calculated'].includes(sad.status)||!Number.isSafeInteger(sad.operatingProfitKopecks)){delete base.channels.yandex;sourceNotes.yandex='САД: '+(sad.reason||'incomplete');return;}
+    base.channels.yandex={status:'known_cost_result',profitKopecks:sad.operatingProfitKopecks};
+    sourceNotes.yandex='САД: услуги и акции учтены однократно, возврат без восстановления себестоимости. Операционный результат до общих расходов: '+money(sad.operatingProfitKopecks)+'. Полный аудит не завершён.';
    }catch{sourceNotes.yandex='САД: источники окончательного управленческого расчёта недоступны.';}
   }
   const yandexRead=loadYandexDashboardEvidence({month,fetcher}).then(
@@ -520,7 +520,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
   const yandexCosts=loadYandexCostSnapshot(month,fetcher).then(x=>{
    if(serial!==id||monthInput.value!==month)return x;
    interim.yandexCost=x;
-   applyYandexCostToChannels(base.channels,month,x);
+   if(month<'2026-10')applyYandexCostToChannels(base.channels,month,x);
    if(x.status==='preliminary_cost_reconciled')
     sourceNotes.yandex='Сопоставлены доставленные SKU с заказами октября и их себестоимостью. До возвратов, внешней рекламы, компенсаций скидок и АУСН.';
    else if(x.status==='incomplete_cost_coverage')
@@ -617,7 +617,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
   void loadYandexCostSnapshot(month,fetcher).then(x=>{
    if(lastRender?.month!==month||x.status==='unavailable')return;
    lastRender.interim.yandexCost=x;
-   if(lastRender.interim.sadManagement?.status!=='management_calculated')applyYandexCostToChannels(lastRender.base.channels,month,x);
+   if(month<'2026-10')applyYandexCostToChannels(lastRender.base.channels,month,x);
    lastRender.pnl=consolidateBusinessPnl(lastRender.base);
    render(root,lastRender.pnl,lastRender.sourceNotes,lastRender.interim);
   });
