@@ -90,11 +90,23 @@ export async function onRequestPost({request,env}){
     dateTo:bounds.dateTo,campaignIds:selected};
   const path='/v2/reports/'+reportPaths[params.reportType]+
    '/generate?format=JSON';
+  const registryScope=params.reportType==='realization'?String(selected[0]):'all';
+  const canonical=params.reportType==='realization'||params.campaignId===undefined;
+  if(canonical){
+   const existing=await env.OZON_FINANCE_DB.prepare('SELECT report_id,status,created_at FROM yandex_finance_report_jobs WHERE month=? AND scope=? AND report_type=?').bind(params.month,registryScope,params.reportType).first();
+   if(existing&&key.test(existing.report_id)&&['PENDING','PROCESSING','DONE'].includes(existing.status)&&Date.now()-Date.parse(existing.created_at)<45*86400000)return json(200,{code:'yandex_report_requested',month:params.month,reportType:params.reportType,reportId:existing.report_id,status:existing.status,createdAt:Date.parse(existing.created_at),reused:true,financialPnlVerified:false});
+  }
   const result=await yandexRequest(env,path,{method:'POST',body});
   const reportId=result.result?.reportId;
   if(typeof reportId!=='string'||!key.test(reportId))
    throw Error('yandex_report_response_invalid');
-  return json(200,{code:'yandex_report_requested',
+  const createdAt=Date.now();
+  if(canonical){
+   try{
+    await env.OZON_FINANCE_DB.prepare(`INSERT INTO yandex_finance_report_jobs (month,scope,report_type,report_id,status,created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(month,scope,report_type) DO UPDATE SET report_id=excluded.report_id,status=excluded.status,created_at=excluded.created_at,updated_at=CURRENT_TIMESTAMP WHERE excluded.created_at>yandex_finance_report_jobs.created_at`).bind(params.month,registryScope,params.reportType,reportId,'PENDING',new Date(createdAt).toISOString()).run();
+   }catch{return json(200,{code:'yandex_report_requested',month:params.month,reportType:params.reportType,reportId,status:'PENDING',createdAt,registryPersisted:false,financialPnlVerified:false});}
+  }
+  return json(200,{code:'yandex_report_requested',createdAt,registryPersisted:canonical,
    month:params.month,reportType:params.reportType,
    businessId:scope.businessId,campaignCount:selected.length,
    campaignIds:selected,legalEntity:params.month>='2026-10'?'ИП · САД':'Исторический период',
