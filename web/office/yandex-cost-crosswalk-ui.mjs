@@ -7,7 +7,7 @@ import {reconcileYandexRealizationCosts,collectYandexRealizationCandidates,
  buildYandexSafeSkuEvidence,applicableYandexCampaigns}
  from './yandex-realization-cost-evidence.mjs';
 import {buildYandexPreliminaryContribution,buildSadManagementProfit}
- from './yandex-contribution-core.mjs?v=20261201-sad-monthly';
+ from './yandex-contribution-core.mjs?v=20261201-sad-payment-diagnostics';
 import {buildYandexMonthlyEvidence} from './yandex-month-evidence.mjs';
 // Matches only official October order SKUs, not every listed product.
 // The page is a read-only reconciliation surface; all prices are per unit.
@@ -109,6 +109,11 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
     view.prepend(card);return;
    }
    card.append(el(documentRef,'p','Управленческая прибыль САД до налога: не подтверждена ('+pnl.reason+'). Полный аудит не завершён.'));
+   if(Array.isArray(pnl.diagnostics?.unknownOperations)&&pnl.diagnostics.unknownOperations.length){
+    card.append(el(documentRef,'h4','Неклассифицированные операции платёжного отчёта'));
+    for(const item of pnl.diagnostics.unknownOperations)card.append(el(documentRef,'p',item.label+' · операций: '+item.rows+' · сумма: '+money(item.amountKopecks)));
+   }
+   if(pnl.reason==='payment_total_mismatch')card.append(el(documentRef,'p','Контроль платёжного отчёта: архив '+money(pnl.diagnostics?.archiveTotalKopecks)+'; сумма строк '+money(pnl.diagnostics?.ledgerTotalKopecks)));
    if(data.blockers?.length)card.append(el(documentRef,'p','Не закрыто: '+data.blockers.join(', ')));
    view.prepend(card);return;
   }
