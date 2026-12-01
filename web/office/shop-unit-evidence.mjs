@@ -22,7 +22,7 @@ export function wbContributionRanking(rows){
 export function sadQuantityEvidence(month,d){
  if(!monthValid(month)||d?.code!=='sad_sales_sku'||d.month!==month||d.campaignId!==149082506||d.readOnly!==true||d.changedRecords!==0||d.coverageComplete!==true||!Array.isArray(d.rows)||d.rows.length>500)return null;
  const seen=new Set(),rows=[];
- for(const x of d.rows){if(!x||typeof x.sku!=='string'||!x.sku||seen.has(x.sku)||!int(x.sold)||x.sold<0||!int(x.returned)||x.returned<0)return null;seen.add(x.sku);rows.push({sku:x.sku,name:String(x.name||''),sold:x.sold,returned:x.returned,cost:null,total:null,payout:null,contribution:null,netProfit:null,approvedBudget:null,review:'Нужна сверка себестоимости и дохода'});}
+ for(const x of d.rows){if(!x||typeof x.sku!=='string'||!x.sku||seen.has(x.sku)||!int(x.sold)||x.sold<0||!int(x.returned)||x.returned<0)return null;seen.add(x.sku);const total=x.sold>0&&int(x.costKopecks)&&x.costKopecks>0&&x.costKopecks%x.sold===0&&x.costKopecks/x.sold<=100000000?x.costKopecks:null;const cost=total===null?null:total/x.sold;rows.push({sku:x.sku,name:String(x.name||''),sold:x.sold,returned:x.returned,cost,total,payout:null,contribution:null,netProfit:null,approvedBudget:null,review:cost===null?'Нужна сверка себестоимости и дохода':'Себестоимость из расчёта Сад; нужен доход после услуг'});}
  return rows.sort((a,b)=>b.sold-a.sold||a.sku.localeCompare(b.sku));
 }
 
