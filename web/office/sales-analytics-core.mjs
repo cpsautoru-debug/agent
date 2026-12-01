@@ -69,7 +69,7 @@ export function ozonDailyUnits(month,d){
 export function attachSadSku(month,out,d){
  if(d?.code!=='sad_sales_sku'||d.month!==month||d.campaignId!==149082506||d.readOnly!==true||d.changedRecords!==0||d.coverageComplete!==true||!Array.isArray(d.rows)||d.rows.length>500)return out;
  const rows=d.rows;if(rows.some(x=>typeof x.sku!=='string'||!x.sku||!count(x.sold)||!count(x.returned))||new Set(rows.map(x=>x.sku)).size!==rows.length)return out;
- return {...out,rows:rows.map(x=>({...x,margin:x.marginBeforeServicesKopecks,basis:'До услуг и акций Маркета'})),sold:sum(rows.map(x=>x.sold)),returned:sum(rows.map(x=>x.returned)),status:'source_report'};
+ return {...out,promotion:d.promotion,rows:rows.map(x=>({...x,margin:x.marginBeforeServicesKopecks,basis:'До услуг и акций Маркета'})),sold:sum(rows.map(x=>x.sold)),returned:sum(rows.map(x=>x.returned)),status:'source_report'};
 }
 export function returnRatio(sold,returned){return count(sold)&&sold>0&&count(returned)?returned/sold:null;}
 export function salesSignal(s){const ratio=returnRatio(s.sold,s.returned);return s.returned>=3&&ratio!==null&&ratio>=0.1?'Проверить причины возвратов':s.group==='A'?'Проверить наличие':'Наблюдать';}
@@ -81,10 +81,10 @@ export function unifiedOfferRanking(channels){
 }
 export function rankMarginWithinChannel(rows){return rows.filter(x=>integer(x.margin)).sort((a,b)=>b.margin-a.margin||String(a.sku).localeCompare(String(b.sku),'ru'));}
 
-export function promotionSummary(channels,sad){
+export function promotionSummary(channels,sad,wb){
  const oz=channels.find(x=>x.channel==='Ozon')?.promotion;
  const valid=oz?.source==='OZON_FINANCE_ACCRUALS'&&oz.complete===true&&oz.includedInSettlement===true&&Number.isSafeInteger(oz.expenseKopecks);
  return [{channel:'Ozon',expense:valid?oz.expenseKopecks:null,ratio:valid?oz.shareOfAllSalesBps:null,description:'Начисления за клики и продвижение; доля всех продаж, не ДРР кампаний'},
- {channel:'Wildberries',expense:null,ratio:null,description:'Нет подтверждённого рекламного источника'},
+ {channel:'Wildberries',expense:wb?.code==='wb_ads_expense'&&wb.source==='WB_PROMOTION_SPENDING_HISTORY'&&wb.readOnly===true&&Number.isSafeInteger(wb.expenseKopecks)?wb.expenseKopecks:null,ratio:null,description:'История списаний за продвижение; сверка с финансами отдельно'},
  {channel:'Яндекс Маркет · Сад',expense:Number.isSafeInteger(sad?.paidPromotionKopecks)?sad.paidPromotionKopecks:null,discounts:Number.isSafeInteger(sad?.discountsKopecks)?sad.discountsKopecks:null,ratio:null,description:'Буст продаж и показов; скидки по акциям отдельно'}];
 }
