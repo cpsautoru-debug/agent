@@ -359,7 +359,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       WHERE source='ozon_seller_api' AND sync_date>=? AND sync_date<?
       AND status='complete' AND page_complete=1`).bind(start,end).first();
     let net=0,sales=0,returns=0,commission=0,fees=0,cogs=0,soldUnits=0,returnedUnits=0,mismatch=0;
-    const missing=new Set(),soldSkus=new Set(),matchedSkus=new Set(),returnRows=[];
+    const missing=new Set(),soldSkus=new Set(),matchedSkus=new Set(),returnRows=[],carriedCostSkus=new Set();
     for(const row of result.results||[]){
       net+=row.total_kopecks;fees+=row.fees;
       let detail=row.fees;
@@ -374,7 +374,25 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
         if(price<0){returns+=price;returnedUnits+=qty;returnRows.push({accrualId:row.accrual_id,postingNumber:row.unit_number,sku,date:row.operation_date,quantity:qty,amountKopecks:price});continue;}
         sales+=price;soldUnits+=qty;soldSkus.add(sku);
         const active=entries.filter(e=>String(e.sku)===sku&&e.validFrom<=row.operation_date&&(e.validTo===null||e.validTo>=row.operation_date));
-        const cost=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:active.length===0&&month==='2026-11'?approved[sku]:null;
+        let cost=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:active.length===0&&month==='2026-11'?approved[sku]:null;
+        // Historical November is immutable under this fallback policy.
+        // Later months may use the last non-conflicting confirmed reference,
+        // but never promote it to a newly confirmed dated registry entry.
+        if(month>'2026-11'&&active.length===0){
+          const prior=entries.filter(e=>String(e.sku)===sku&&e.validFrom<=row.operation_date)
+            .sort((a,b)=>b.validFrom.localeCompare(a.validFrom));
+          const latest=prior[0];
+          if(latest&&prior.filter(e=>e.validFrom===latest.validFrom).length!==1){
+            cost=null;
+          }else if(latest?.status==='confirmed'&&latest.validFrom>='2026-11-01'){
+            cost=latest.costKopecks;
+          }else if((!latest||latest.status==='confirmed')&&Object.hasOwn(approved,sku)){
+            cost=approved[sku];
+          }else if(latest?.status==='confirmed'){
+            cost=latest.costKopecks;
+          }
+          if(Number.isSafeInteger(cost)&&cost>0)carriedCostSkus.add(sku);
+        }
         if(!Number.isSafeInteger(cost)||cost<=0){missing.add(sku);continue;}
         cogs+=qty*cost;matchedSkus.add(sku);
       }
@@ -402,7 +420,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       netKopecks:net,salesKopecks:sales,returnsKopecks:returns,commissionKopecks:commission,
       feeKopecks:fees,soldUnits,returnedUnits,soldSkuCount:soldSkus.size,
       matchedSkuCount:[...matchedSkus].filter(s=>!missing.has(s)).length,
-      knownSoldCostKopecks:cogs,missingSkus:[...missing],mismatchedOperations:mismatch,
+      knownSoldCostKopecks:cogs,missingSkus:[...missing],carriedCostSkus:[...carriedCostSkus],carriedCostsVerified:false,mismatchedOperations:mismatch,
       contributionBeforeReturnRecoveryKopecks:ready?net-cogs:null,
       returnRows,returnRecoveryVerified:false,
       returnRecoveryPolicy:'owner_approved_conservative_2026-12-01',
@@ -412,7 +430,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       afterEstimatedTaxBeforeAllocationKopecks:ready?net-cogs-Math.round(Math.max(0,sales+returns)*800/10000):null,
       sharedExpensesAllocated:false,taxVerified:false,
       finalProfitVerified:false,costVersion:doc.version,
-      costSource:month==='2026-11'?'dated registry plus November-only owner-approved model mapping 2026-12-01':'dated registry only'};
+      costSource:month==='2026-11'?'dated registry plus November-only owner-approved model mapping 2026-12-01':'dated registry plus provisional carry-forward of latest confirmed references'};
   }
 
   async getPostingSaleSkuRows(month) {
