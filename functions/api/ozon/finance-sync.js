@@ -480,7 +480,7 @@ function accrualStatements(db, accrual) {
     ])
   ];
 
-  // Requires migration 20261201_ozon_posting_product_evidence.sql before Worker deployment.
+  // D1 migration 20261201_ozon_posting_product_evidence.sql applied on staging before rollout.
   if(accrual.operationDate >= "2026-11-01" && accrual.category==="POSTING"){
     statements.push(prepared(db,`
       INSERT INTO ozon_api_posting_product_evidence(accrual_id,products_json)
