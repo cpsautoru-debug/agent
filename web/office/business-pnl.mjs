@@ -479,7 +479,7 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
  renderDetailedPnl(content,pnl,sourceNotes,interim);
  if(legacy){legacy.hidden=false;content.append(legacy);}
  details.append(content);root.append(details);
- const management={profitKopecks:managementRemainder,taxKopecks:taxForManagement,taxHint,provisional:provisionalAll,profitHint:profitEstimateHint};
+ const management={profitKopecks:managementRemainder,taxKopecks:taxForManagement,taxHint,provisional:provisionalAll,profitHint:profitEstimateHint,visibleContributionKopecks:shownTotal,visibleChannelCount:visible.length,visibleContributionProvisional:visible.some(ch=>ch.provisional)};
  root.officePnlSnapshot={pnl,interim,management};
  root.dispatchEvent(new CustomEvent('office:pnl-rendered',{bubbles:true,detail:{pnl,interim,management}}));
 }
