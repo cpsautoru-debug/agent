@@ -56,6 +56,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
  const automatic=root.querySelector?.('#yandexAutoReportsStatus');
  if(automatic?.after)automatic.after(section);
  else root.prepend(section);
+ let pendingRefresh=false;
  let running=false,doneKey='',lastRun=0,latestCosts=null;
  let lastSnapshotKey='',lastSnapshotAttempt=0;
  let latestReportIds=new Map();
@@ -220,7 +221,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
   group.append(list);view.append(group);
  };
  async function run(force=false){
-  if(running)return;
+  if(running){if(force)pendingRefresh=true;return;}
   const currentPage=windowRef.location.hash.split('/')[0];
   if(currentPage!=='#yandexFinance'&&currentPage!=='#dashboard')return;
   const month=monthNode.value,shop=currentPage==='#dashboard'?
@@ -389,16 +390,31 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    view.append(el(documentRef,'p','Подтверждённая себестоимость за штуку не равна чистой прибыли. Количество проданных и возвращённых товаров, налоги и внешние расходы сверяются отдельно.'));
    latestCosts={month,costAudit:result,realizationReports:realizationProofs};
    if(month==='2026-10')try{const p=await api('/api/ozon/profit?month='+encodeURIComponent(month));if(p.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&p.result?.month===month)expenseEvidence.set(month,p.configuration.expenses);}catch{}
+   // Load the same-month canonical source archives directly, even when a
+   // detailed-audit event was missed or the active shop is selected.
+   if(!financeEvidence.has(month)){
+    try{
+     const records=await api('/api/yandex/report-jobs?month='+encodeURIComponent(month));
+     if(records.code!=='yandex_report_jobs_saved'||records.readOnly!==true||!Array.isArray(records.jobs))throw Error('report_registry_unavailable');
+     const sources={orders};
+     await Promise.all(['services','payments'].map(async type=>{
+      const matches=records.jobs.filter(j=>j.month===month&&j.scope==='all'&&j.reportType===type&&j.status==='DONE');
+      if(matches.length!==1)throw Error('report_not_ready');
+      sources[type]=await api('/api/yandex/report-audit?reportId='+encodeURIComponent(matches[0].reportId));
+     }));
+     if(['orders','services','payments'].every(type=>sources[type]?.code==='yandex_report_archive_audited'&&sources[type].readOnly===true&&sources[type].changedRecords===0&&sources[type].financeProfitVerified===false))financeEvidence.set(month,sources);
+    }catch{/* Keep missing evidence explicit; retry on next update. */}
+   }
    showContribution();
-   doneKey=cacheKey;lastRun=Date.now();
+   doneKey=financeEvidence.has(month)?cacheKey:'';lastRun=Date.now();
   }catch(e){
    status.textContent='Сопоставление себестоимости недоступно: '+
     safeError(e)+'. Неизвестные значения не заменяются нулём.';
-  }finally{running=false;}
+  }finally{running=false;if(pendingRefresh){pendingRefresh=false;void run(true);}}
  }
  windowRef.addEventListener('yandex-financial-sources-audited',event=>{
   const detail=event?.detail;
-  if(!detail||!/^(20\\d{2})-(0[1-9]|1[0-2])$/.test(detail.month)||
+  if(!detail||!/^(20\d{2})-(0[1-9]|1[0-2])$/.test(detail.month)||
      !detail.sources)return;
   financeEvidence.set(detail.month,detail.sources);
   showContribution();
