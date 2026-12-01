@@ -124,7 +124,7 @@ export function buildSadManagementProfit(month,sources,realizations,allocationDo
  const period=rows.filter(x=>monthOf(x.transactionDate)===month);
  if(!historical){
   const canonicalLabel=v=>typeof v==='string'?v.normalize('NFKC').replace(/ё/g,'е').replace(/Ё/g,'Е').replace(/\s+/g,' ').trim().toLocaleLowerCase('ru-RU'):'';
-  const recognized=new Set(['Оплата услуг Маркета','Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях','Досрочная выплата','Платёж покупателя','Возврат платежа покупателя','Баллы за скидку Маркета','Возврат баллов за скидку Маркета','Баллы за скидку Яндекс Плюс'].map(canonicalLabel));
+  const recognized=new Set(['Оплата услуг Маркета','Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях','Досрочная выплата','Платёж покупателя','Возврат платежа покупателя','Баллы за скидку Маркета','Возврат баллов за скидку Маркета','Баллы за скидку Яндекс Плюс','Возврат баллов за скидку Яндекс Плюс'].map(canonicalLabel));
   const unknown=new Map();
   for(const row of period){
    if(recognized.has(canonicalLabel(row.source)))continue;
@@ -141,9 +141,11 @@ export function buildSadManagementProfit(month,sources,realizations,allocationDo
  const paidServices=-sum(['Оплата услуг Маркета']);
  const promo=-sum(['Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях']);
  if((historical&&(services!==5277580||promo!==13012944))||paidServices!==services||sum(['Досрочная выплата'])!==0)return fail('service_or_promo_mismatch');
+ // Plus compensation reversals belong to the payment reconciliation, not a second service expense.
+ const plusReversalKopecks=sum(['Возврат баллов за скидку Яндекс Плюс']);
  const operating=gross-returned-services-promo-costs.totalDeliveredCostKopecks;
  if(!Number.isSafeInteger(operating))return fail('amount_overflow');
- const direct={status:'management_direct_calculated',month,revenueKopecks:gross-returned,servicesKopecks:services,promotionKopecks:promo,costKopecks:costs.totalDeliveredCostKopecks,returnedValueKopecks:costs.totalReturnedValueKopecks,operatingProfitKopecks:operating,overheadKopecks:null,profitBeforeEntityTaxKopecks:null,verifiedNetProfit:false,warning:'Управленческий расчёт по реализации и операциям месяца; возврат без восстановления себестоимости. Общие расходы и налог отдельно.'};
+ const direct={status:'management_direct_calculated',month,plusReversalKopecks,revenueKopecks:gross-returned,servicesKopecks:services,promotionKopecks:promo,costKopecks:costs.totalDeliveredCostKopecks,returnedValueKopecks:costs.totalReturnedValueKopecks,operatingProfitKopecks:operating,overheadKopecks:null,profitBeforeEntityTaxKopecks:null,verifiedNetProfit:false,warning:'Управленческий расчёт по реализации и операциям месяца; возврат без восстановления себестоимости. Общие расходы и налог отдельно. Возврат компенсации Плюса отражён в сверке платежей; связь с периодом реализации требует проверки.'};
  if(!historical)return direct;
  const e=allocationDoc,a=e?.allocation;
  if(a?.month!==month||a.method!=='revenue'||a.revenue?.yandex!==gross-returned||a.revenue?.avito!==0||a.revenue?.offline!==0||!Array.isArray(e.items)||e.items.length!==3||!e.items.every(x=>x.scope==='business'&&x.validFrom<=month+'-01'&&(x.validTo===null||x.validTo>=month+'-31')&&Number.isSafeInteger(x.amountKopecks)&&x.amountKopecks>=0)||e.items.reduce((n,x)=>n+x.amountKopecks,0)!==5400000)return fail('allocation_missing');
