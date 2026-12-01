@@ -47,7 +47,11 @@ export function createSadSalesSku({audit=auditReport,now=Date.now}={}){
    if(matches.length!==1)return {type:k,expenseKopecks:null,reason:matches.length?'duplicate_sheet':'sheet_absent'};
    const s=matches[0],v=s.sumFields?.servicePrice;
    if(!Number.isSafeInteger(s.rows)||s.rows<0||!v||v.present!==s.rows||v.invalid!==0||!Number.isSafeInteger(v.totalKopecks))return {type:k,expenseKopecks:null,reason:'money_incomplete'};
-   if(!Array.isArray(s.shops)||s.recognizedShopRows!==s.rows||s.shops.some(x=>x.partnerId!==149082506))return {type:k,expenseKopecks:null,reason:'shop_scope_incomplete',rows:s.rows,recognizedRows:s.recognizedShopRows};
+   if(!Array.isArray(s.shops)||s.recognizedShopRows!==s.rows||s.shops.some(x=>x.partnerId!==149082506)){
+    const known=s.shops?.find(x=>x.partnerId===149082506)?.amounts?.servicePrice;
+    const others=(s.shops||[]).reduce((n,x)=>n+(Number.isSafeInteger(x.amounts?.servicePrice)?x.amounts.servicePrice:0),0);
+    return {type:k,expenseKopecks:null,confirmedSadKopecks:Number.isSafeInteger(known)?known:null,unassignedKopecks:Number.isSafeInteger(v.totalKopecks-others)?v.totalKopecks-others:null,reason:'shop_scope_incomplete',rows:s.rows,recognizedRows:s.recognizedShopRows,identityCoverage:s.shopIdentityEvidence?.present??null};
+   }
    return {type:k,expenseKopecks:v.totalKopecks,reason:null};
   });
   const ps=payments?.sheets?.find(s=>s.sheet==='transaction_date.json'),ledger=ps?.paymentOrderLedger;
