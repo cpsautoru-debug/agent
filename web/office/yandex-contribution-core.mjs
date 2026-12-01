@@ -122,8 +122,22 @@ export function buildSadManagementProfit(month,sources,realizations,allocationDo
  const ps=sources.payments.sheets.find(x=>x.sheet==='transaction_date.json'),rows=ps?.paymentOrderLedger;
  if(!Array.isArray(rows)||rows.length!==ps.rows||rows.some(x=>x.partnerId!==149082506||!Number.isSafeInteger(x.amountKopecks)||!monthOf(x.transactionDate)))return fail('payment_scope_incomplete');
  const period=rows.filter(x=>monthOf(x.transactionDate)===month);
- if(!historical){const recognized=['Оплата услуг Маркета','Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях','Досрочная выплата','Платёж покупателя','Возврат платежа покупателя','Баллы за скидку Маркета','Возврат баллов за скидку Маркета','Баллы за скидку Яндекс Плюс'];if(period.some(x=>!recognized.includes(x.source))||total(ps,'transactionSum')!==rows.reduce((n,x)=>n+x.amountKopecks,0))return fail('payment_classification_incomplete');}
- const sum=names=>period.filter(x=>names.includes(x.source)).reduce((a,b)=>a+b.amountKopecks,0);
+ if(!historical){
+  const canonicalLabel=v=>typeof v==='string'?v.normalize('NFKC').replace(/ё/g,'е').replace(/Ё/g,'Е').replace(/\s+/g,' ').trim().toLocaleLowerCase('ru-RU'):'';
+  const recognized=new Set(['Оплата услуг Маркета','Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях','Досрочная выплата','Платёж покупателя','Возврат платежа покупателя','Баллы за скидку Маркета','Возврат баллов за скидку Маркета','Баллы за скидку Яндекс Плюс'].map(canonicalLabel));
+  const unknown=new Map();
+  for(const row of period){
+   if(recognized.has(canonicalLabel(row.source)))continue;
+   const label=String(row.source??'(без названия)').slice(0,120);
+   const entry=unknown.get(label)||{label,rows:0,amountKopecks:0};
+   entry.rows++;entry.amountKopecks+=row.amountKopecks;unknown.set(label,entry);
+  }
+  const ledgerTotal=rows.reduce((n,x)=>n+x.amountKopecks,0),archiveTotal=total(ps,'transactionSum');
+  if(!Number.isSafeInteger(ledgerTotal)||archiveTotal!==ledgerTotal)return {...fail('payment_total_mismatch'),diagnostics:{archiveTotalKopecks:archiveTotal,ledgerTotalKopecks:ledgerTotal}};
+  if(unknown.size)return {...fail('payment_classification_incomplete'),diagnostics:{unknownOperations:[...unknown.values()].slice(0,30)}};
+ }
+ const normalize=v=>String(v??'').normalize('NFKC').replace(/ё/g,'е').replace(/Ё/g,'Е').replace(/\s+/g,' ').trim().toLocaleLowerCase('ru-RU');
+ const sum=names=>period.filter(x=>historical?names.includes(x.source):names.some(n=>normalize(n)===normalize(x.source))).reduce((a,b)=>a+b.amountKopecks,0);
  const paidServices=-sum(['Оплата услуг Маркета']);
  const promo=-sum(['Скидка за участие в совместных акциях','Возврат скидки за участие в совместных акциях']);
  if((historical&&(services!==5277580||promo!==13012944))||paidServices!==services||sum(['Досрочная выплата'])!==0)return fail('service_or_promo_mismatch');
