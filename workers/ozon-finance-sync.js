@@ -359,7 +359,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       WHERE source='ozon_seller_api' AND sync_date>=? AND sync_date<?
       AND status='complete' AND page_complete=1`).bind(start,end).first();
     let net=0,sales=0,returns=0,commission=0,fees=0,cogs=0,soldUnits=0,returnedUnits=0,mismatch=0;
-    const missing=new Set(),soldSkus=new Set(),matchedSkus=new Set(),returnRows=[],carriedCostSkus=new Set();
+    const missing=new Set(),soldSkus=new Set(),matchedSkus=new Set(),returnRows=[],carriedCostSkus=new Set(),skuAnalytics=new Map();
     for(const row of result.results||[]){
       net+=row.total_kopecks;fees+=row.fees;
       let detail=row.fees;
@@ -371,8 +371,10 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
         commission+=product.saleCommissionKopecks??0;
         if(price===null||price===0)continue;
         if(!Number.isSafeInteger(price)||!Number.isSafeInteger(qty)||qty<=0){missing.add(sku);continue;}
-        if(price<0){returns+=price;returnedUnits+=qty;returnRows.push({accrualId:row.accrual_id,postingNumber:row.unit_number,sku,date:row.operation_date,quantity:qty,amountKopecks:price});continue;}
-        sales+=price;soldUnits+=qty;soldSkus.add(sku);
+        if(!skuAnalytics.has(sku))skuAnalytics.set(sku,{sku,soldUnits:0,returnedUnits:0,salesKopecks:0,returnsKopecks:0,saleCommissionKopecks:0,knownSoldCostKopecks:0,costComplete:true});
+        const item=skuAnalytics.get(sku);item.saleCommissionKopecks+=product.saleCommissionKopecks??0;
+        if(price<0){item.returnedUnits+=qty;item.returnsKopecks+=price;returns+=price;returnedUnits+=qty;returnRows.push({accrualId:row.accrual_id,postingNumber:row.unit_number,sku,date:row.operation_date,quantity:qty,amountKopecks:price});continue;}
+        item.soldUnits+=qty;item.salesKopecks+=price;sales+=price;soldUnits+=qty;soldSkus.add(sku);
         const active=entries.filter(e=>String(e.sku)===sku&&e.validFrom<=row.operation_date&&(e.validTo===null||e.validTo>=row.operation_date));
         let cost=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:active.length===0&&month==='2026-11'?approved[sku]:null;
         // Historical November is immutable under this fallback policy.
@@ -393,8 +395,8 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
           }
           if(Number.isSafeInteger(cost)&&cost>0)carriedCostSkus.add(sku);
         }
-        if(!Number.isSafeInteger(cost)||cost<=0){missing.add(sku);continue;}
-        cogs+=qty*cost;matchedSkus.add(sku);
+        if(!Number.isSafeInteger(cost)||cost<=0){item.costComplete=false;missing.add(sku);continue;}
+        item.knownSoldCostKopecks+=qty*cost;cogs+=qty*cost;matchedSkus.add(sku);
       }
       if(detail!==row.total_kopecks)mismatch++;
     }
@@ -422,6 +424,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       matchedSkuCount:[...matchedSkus].filter(s=>!missing.has(s)).length,
       knownSoldCostKopecks:cogs,missingSkus:[...missing],carriedCostSkus:[...carriedCostSkus],carriedCostsVerified:false,mismatchedOperations:mismatch,
       contributionBeforeReturnRecoveryKopecks:ready?net-cogs:null,
+      skuAnalytics:[...skuAnalytics.values()].map(x=>({...x,marginBeforeOtherFeesKopecks:x.costComplete?x.salesKopecks+x.returnsKopecks+x.saleCommissionKopecks-x.knownSoldCostKopecks:null})),
       returnRows,returnRecoveryVerified:false,
       returnRecoveryPolicy:'owner_approved_conservative_2026-12-01',
       appliedReturnRecoveryKopecks:0,
