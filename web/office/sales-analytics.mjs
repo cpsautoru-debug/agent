@@ -1,4 +1,4 @@
-import {monthValid,previousClosedMonth,adaptOzon,adaptWb,adaptYandex,compareAmounts,attachWbSku,rankSalesRows,volumeAbc,ozonDailyUnits,attachSadSku,returnRatio,salesSignal,unifiedOfferRanking,rankMarginWithinChannel} from './sales-analytics-core.mjs';
+import {monthValid,previousClosedMonth,adaptOzon,adaptWb,adaptYandex,compareAmounts,attachWbSku,rankSalesRows,volumeAbc,ozonDailyUnits,attachSadSku,returnRatio,salesSignal,unifiedOfferRanking,rankMarginWithinChannel,promotionSummary} from './sales-analytics-core.mjs';
 const by=id=>document.getElementById(id);
 const month=by('salesAnalyticsMonth'),button=by('salesAnalyticsLoad'),body=by('salesAnalyticsRows'),skuBody=by('salesAnalyticsSkuRows'),status=by('salesAnalyticsStatus');
 const money=n=>Number.isSafeInteger(n)?new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(n/100):'Н/Д';
@@ -18,6 +18,7 @@ if(month&&button&&body&&skuBody&&status){
   clear();const m=month.value,g=generation;if(!monthValid(m)||m>=currentMonth()){status.textContent='Выберите закрытый месяц.';return;}
   button.disabled=true;status.textContent='Загрузка сохранённых отчётов…';
   try{const prev=previousClosedMonth(m),channels=[];
+   const wbAdsPromise=fetch('/api/wb/ads-expense?month='+encodeURIComponent(m),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000)}).then(r=>r.json()).catch(()=>null);
    for(const [path,adapt] of sources){
     let [a,b]=await Promise.all([load(path,adapt,m),load(path,adapt,prev)]);if(g!==generation)return;
     if(adapt===adaptWb&&a.sold===null){a=await load('/api/wb/sales-sku',(m,d)=>attachWbSku(m,a,d),m);if(g!==generation)return;}
@@ -40,7 +41,41 @@ if(month&&button&&body&&skuBody&&status){
    for(const [label,value] of [['Продано',known.length?known.reduce((n,a)=>n+a.sold,0)+' шт.':'Н/Д'],['Возвраты',known.length?known.reduce((n,a)=>n+a.returned,0)+' шт.':'Н/Д'],['Источники',known.length+' из 3']]){
     const card=node('div');card.className='sales-kpi';card.append(node('small',label),node('strong',value));kpis.append(card);
    }
-   ranking.append(kpis,node('h3','Рейтинг товаров'));
+   ranking.append(kpis);
+   const ads=node('section');ads.className='sales-compact-ranking';
+   ads.append(node('h3','Расходы на продвижение'));
+   const adGrid=node('div');adGrid.className='sales-kpi-grid';ads.append(adGrid);
+   const adNote=node('p','Загрузка рекламных данных…');ads.append(adNote);
+   const adAdvice=node('div');ads.append(adAdvice);ranking.append(ads,node('h3','Рейтинг товаров'));
+   function renderAds(wb){
+    if(g!==generation)return;
+    const sad=channels.find(a=>a.channel==='Яндекс Маркет · Сад')?.promotion;
+    const validWb=wb?.month===m&&wb?.changedRecords===0?wb:null;
+    const summaries=promotionSummary(channels,sad?.month===m?sad:null,validWb);
+    adGrid.replaceChildren();adAdvice.replaceChildren();
+    for(const a of summaries){
+     const card=node('div');card.className='sales-kpi';
+     card.append(node('small',a.channel),node('strong',money(a.expense)));
+     if(Number.isSafeInteger(a.ratio))card.append(node('small','Доля оборота: '+(a.ratio/100).toFixed(2)+'%'));
+     if(a.channel==='Яндекс Маркет · Сад')card.append(node('small','Скидки по акциям: '+money(a.discounts)));
+     card.append(node('small',a.description));adGrid.append(card);
+    }
+    adNote.textContent='Суммы не вычитаются повторно из прибыли. ДРР кампаний, ROAS и CTR — Н/Д: нет проверенных рекламных продаж и показов.';
+    if(wb?.code==='wb_ads_scope_required')adAdvice.append(node('p','WB: требуется токен с категорией «Продвижение» (WB_ADS_API_TOKEN).'));
+    else if(!validWb||validWb.code!=='wb_ads_expense')adAdvice.append(node('p','WB: рекламный источник пока недоступен. Не считать расходы нулевыми.'));
+    if(!Number.isSafeInteger(summaries[2].expense))adAdvice.append(node('p','Сад: не подтверждена полнота отчётов буста. Скидки не заменяют платное продвижение.'));
+    const oz=channels.find(a=>a.channel==='Ozon'),e=oz?.promotion;
+    if(e?.complete===true&&e.source==='OZON_FINANCE_ACCRUALS'&&Array.isArray(e.bySku)){
+     const map=new Map(oz.rows.map(x=>[x.sku,x]));
+     const targets=e.bySku.filter(x=>Number.isSafeInteger(x.expenseKopecks)&&x.expenseKopecks>0).map(x=>({...x,product:map.get(String(x.sku))})).filter(x=>x.product&&Number.isSafeInteger(x.product.margin)&&x.expenseKopecks>=x.product.margin).sort((a,b)=>b.expenseKopecks-a.expenseKopecks).slice(0,5);
+     if(targets.length){
+      adAdvice.append(node('h4','Приоритет проверки Ozon'));
+      for(const x of targets)adAdvice.append(node('p',(x.product.name||x.sku)+': продвижение '+money(x.expenseKopecks)+'; результат после комиссии, до прочих удержаний '+money(x.product.margin)+'. Проверить ставку, карточку и полную себестоимость; бюджет автоматически не менять.'));
+     }
+    }
+    adAdvice.append(node('p','Перед увеличением бюджета: проверить наличие товаров A, фактические рекламные заказы и прибыль после всех расходов. Не отключать кампании только по доле оборота.'));
+   }
+   renderAds(null);void wbAdsPromise.then(renderAds);
    const controls=node('div');controls.className='sales-ranking-controls';
    const select=(label,options)=>{const wrap=node('label',label),s=node('select');for(const [v,t] of options){const o=node('option',t);o.value=v;s.append(o);}wrap.append(s);controls.append(wrap);return s;};
    const channel=select('Площадка',[['all','Все площадки'],...channels.map(a=>[a.channel,a.channel])]);
