@@ -84,16 +84,18 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
   try{
    for(const [jobKey,job] of map){
     const fields=jobKey.split(':');
-    if(fields.length!==3)continue;
+    if(fields.length!==3||fields[0]!==monthInput.value)continue;
     const [month,scope,reportType]=fields;
     if(!['orders','services','payments','realization'].includes(reportType))
      continue;
-    await api('/api/yandex/report-jobs',{
+    const persisted=await api('/api/yandex/report-jobs',{
      method:'POST',headers:{'Content-Type':'application/json'},
      body:JSON.stringify({month,scope,reportType,
       reportId:job.reportId,status:job.status,createdAt:job.createdAt})});
+    if(persisted.code!=='yandex_report_job_persisted')throw Error('report_registry_unavailable');
    }
-  }catch{serverWritable=false;}
+   serverWritable=true;return true;
+  }catch(e){serverWritable=false;fetchedRemoteMonth=null;nextError=e?.message||'report_registry_unavailable';return false;}
  }
  async function loadRemoteJobs(month){
   if(fetchedRemoteMonth===month)return;
@@ -104,7 +106,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
     encodeURIComponent(month));
    if(response.code==='yandex_report_jobs_uninitialized'){
     const existing=jobs();
-    if(existing.size&&serverWritable)void persistJobs(existing);
+    if(existing.size&&!await persistJobs(existing))throw Error('report_registry_unavailable');
     return;
    }
    if(response.code!=='yandex_report_jobs_saved')throw Error('report_registry_unavailable');
@@ -118,12 +120,13 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    }
    const remoteKeys=new Map((response.jobs||[]).map(job=>
     [job.month+':'+job.scope+':'+job.reportType,job]));
-   if(serverWritable&&[...combined].some(([key,job])=>{
+   if([...combined].filter(([key])=>key.startsWith(month+':')).some(([key,job])=>{
     const stored=remoteKeys.get(key);
     return !stored||stored.reportId!==job.reportId||
      stored.createdAt<job.createdAt||
      (stored.status!==job.status&&job.status==='DONE');
-   }))void persistJobs(combined);
+   })&&!await persistJobs(combined))throw Error('report_registry_unavailable');
+   serverWritable=true;
   }catch{fetchedRemoteMonth=null;throw Error('report_registry_unavailable');}
  }
  // Start while the office is open, not only after a finance-menu click.
@@ -243,7 +246,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    // The three archives can already be audited while the two realization
    // jobs are still pending. Do not re-download all three every 30 seconds.
    if(targets.every(x=>{const j=map.get(key(month,x.scope,x.type));return j?.audited&&!j.noData&&j.status==='DONE';})&&
-     announcedMonth!==month){
+     announcedMonth!==month&&await persistJobs(map)){
     announcedMonth=month;
     windowRef.dispatchEvent(new Event('yandex-finance-ready'));
    }
@@ -262,7 +265,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
      reportId:payload.reportId,status:'PENDING',createdAt:Date.now(),
      audited:false});
     saveYandexReportJobs(storage,map);
-    await persistJobs(new Map([[key(month,missing.scope,missing.type),map.get(key(month,missing.scope,missing.type))]]));
+    if(!await persistJobs(new Map([[key(month,missing.scope,missing.type),map.get(key(month,missing.scope,missing.type))]])))throw Error('report_registry_unavailable');
     windowRef.dispatchEvent(new Event('yandex-auto-jobs-updated'));
    }
    nextError=cycleError;
