@@ -327,6 +327,14 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
   // November owner-approved model costs, scoped to this period only.
   // Existing dated cost documents take precedence; no historical document is overwritten.
   async getNovemberApiContribution() {
+    return this.getMonthlyApiContribution('2026-11');
+  }
+
+  async getMonthlyApiContribution(month) {
+    const {monthBounds}=await import('../functions/api/ozon/profit-model.js');
+    const {start,end,days}=monthBounds(month);
+    if(month<'2026-11')throw Error('unsupported_api_profit_month');
+    const closed=Date.now()>=Date.parse(end+'T00:00:00Z');
     const store=await import('./ozon-profit-store.js');
     const db=this.env.OZON_FINANCE_DB;
     const doc=await store.getProfitDocument(db,this.env.OZON_PROFIT_TARGET_ID,'costs');
@@ -339,7 +347,6 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       '6169680038':420000,'6170188579':420000,'6170368502':420000,
       '6170817093':469700,'6242594087':450000,'737368883':319900
     };
-    const month='2026-11';
     const result=await db.prepare(`
       SELECT a.accrual_id,a.operation_date,a.unit_number,a.total_kopecks,a.accrued_category,
         e.products_json,
@@ -349,8 +356,8 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       WHERE a.period=? AND a.source='ozon_seller_api'
     `).bind(month).all();
     const coverage=await db.prepare(`SELECT COUNT(*) AS days FROM ozon_api_sync_state
-      WHERE source='ozon_seller_api' AND sync_date BETWEEN '2026-11-01' AND '2026-11-30'
-      AND status='complete' AND page_complete=1`).first();
+      WHERE source='ozon_seller_api' AND sync_date>=? AND sync_date<?
+      AND status='complete' AND page_complete=1`).bind(start,end).first();
     let net=0,sales=0,returns=0,commission=0,fees=0,cogs=0,soldUnits=0,returnedUnits=0,mismatch=0;
     const missing=new Set(),soldSkus=new Set(),matchedSkus=new Set(),returnRows=[];
     for(const row of result.results||[]){
@@ -367,7 +374,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
         if(price<0){returns+=price;returnedUnits+=qty;returnRows.push({accrualId:row.accrual_id,postingNumber:row.unit_number,sku,date:row.operation_date,quantity:qty,amountKopecks:price});continue;}
         sales+=price;soldUnits+=qty;soldSkus.add(sku);
         const active=entries.filter(e=>String(e.sku)===sku&&e.validFrom<=row.operation_date&&(e.validTo===null||e.validTo>=row.operation_date));
-        const cost=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:active.length===0?approved[sku]:null;
+        const cost=active.length===1&&active[0].status==='confirmed'?active[0].costKopecks:active.length===0&&month==='2026-11'?approved[sku]:null;
         if(!Number.isSafeInteger(cost)||cost<=0){missing.add(sku);continue;}
         cogs+=qty*cost;matchedSkus.add(sku);
       }
@@ -389,9 +396,9 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       ret.condition='unknown';
       ret.recoveryVerified=false;
     }
-    const ready=coverage?.days===30&&mismatch===0&&missing.size===0&&soldUnits>0;
+    const ready=closed&&coverage?.days===days&&mismatch===0&&missing.size===0&&soldUnits>0;
     return {target:store.TEST_PROFIT_DATABASE_ID,month,source:'OZON_SELLER_API',
-      status:'provisional',records:result.results.length,coveredDays:coverage?.days??0,
+      status:'provisional',records:result.results.length,coveredDays:coverage?.days??0,expectedDays:days,periodClosed:closed,
       netKopecks:net,salesKopecks:sales,returnsKopecks:returns,commissionKopecks:commission,
       feeKopecks:fees,soldUnits,returnedUnits,soldSkuCount:soldSkus.size,
       matchedSkuCount:[...matchedSkus].filter(s=>!missing.has(s)).length,
@@ -405,7 +412,7 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       afterEstimatedTaxBeforeAllocationKopecks:ready?net-cogs-Math.round(Math.max(0,sales+returns)*800/10000):null,
       sharedExpensesAllocated:false,taxVerified:false,
       finalProfitVerified:false,costVersion:doc.version,
-      costSource:'dated registry plus November-only owner-approved model mapping 2026-12-01'};
+      costSource:month==='2026-11'?'dated registry plus November-only owner-approved model mapping 2026-12-01':'dated registry only'};
   }
 
   async getPostingSaleSkuRows(month) {
