@@ -58,8 +58,8 @@ export async function onRequestGet({request,env}){
   }
   readiness.dailyParity=dailyParity;
   let apiContribution=null;
-  if(month==='2026-11'&&!configuration.month){
-    try{apiContribution=target(await rpc.getNovemberApiContribution());}
+  if(month>='2026-11'&&!configuration.month){
+    try{apiContribution=target(await rpc.getMonthlyApiContribution(month));}
     catch{apiContribution={status:'unavailable',finalProfitVerified:false};}
   }
   return json({result,readiness,configuration,versions:data.versions,audit:data.audit,target:data.target,apiContribution});
