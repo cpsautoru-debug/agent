@@ -46,6 +46,14 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
  const monthNode=documentRef.getElementById('ceoMonth');
  const shopNode=documentRef.getElementById('yandexFinanceShop');
  if(!root||!monthNode||!shopNode)return false;
+ if(documentRef.getElementById('yandexCostCrosswalk'))return true;
+ const summary=el(documentRef,'section');
+ summary.id='sadMonthlyResult';summary.className='profit-panel';
+ const summaryTitle=el(documentRef,'h3','САД · результат выбранного месяца');
+ const summaryValue=el(documentRef,'h4','Расчёт ещё не выполнен');
+ const summaryNote=el(documentRef,'p','Ожидаются проверенные финансовые отчёты.');
+ const refresh=el(documentRef,'button','Пересчитать по готовым отчётам');refresh.type='button';refresh.className='button light';
+ summary.append(summaryTitle,summaryValue,summaryNote,refresh);root.prepend(summary);
  const section=el(documentRef,'section');
  section.id='yandexCostCrosswalk';
  section.className='profit-panel yandex-cost-crosswalk';
@@ -66,6 +74,9 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
   const existing=view.querySelector?.('#yandexPreliminaryContribution');
   existing?.remove();
   if(!latestCosts||latestCosts.month!==monthNode.value)return;
+  summaryTitle.textContent='САД · результат '+latestCosts.month;
+  summaryValue.textContent='Расчёт ещё не подтверждён';
+  summaryNote.textContent='Ожидается проверка источников.';
   const card=el(documentRef,'section');
   card.id='yandexPreliminaryContribution';
   card.className='profit-panel';
@@ -101,6 +112,8 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    card.append(el(documentRef,'h4','Промежуточный результат до возвратов и отдельных услуг: '+money(data.reviewContributionBeforeReturnsKopecks)));
    const pnl=buildSadManagementProfit(latestCosts.month,sources,latestCosts.realizationReports,expenseEvidence.get(latestCosts.month),latestCosts.costAudit);
    if(['management_calculated','management_direct_calculated','management_direct_provisional'].includes(pnl.status)){
+    summaryValue.textContent=(pnl.status==='management_direct_provisional'?'Предварительная операционная прибыль: ':'Операционная прибыль: ')+money(pnl.operatingProfitKopecks);
+    summaryNote.textContent='До общих расходов и АУСН. '+(pnl.status==='management_direct_provisional'?'Несверенная разница услуг: '+money(pnl.serviceDifferenceKopecks)+'. Не входит в подтверждённую сводную прибыль.':'Полный финансовый аудит не завершён.');
     for(const [label,value] of [['Реализация за вычетом возврата',pnl.revenueKopecks],['Услуги Маркета',pnl.servicesKopecks],['Совместные акции',pnl.promotionKopecks],['Себестоимость',pnl.costKopecks],['Общие расходы',pnl.overheadKopecks]])card.append(el(documentRef,'p',label+': '+money(value)));
     card.append(el(documentRef,'h4',(pnl.status==='management_direct_provisional'?'Предварительный операционный результат САД · до общих расходов и налога: ':'Операционный результат САД · до общих расходов и налога: ')+money(pnl.operatingProfitKopecks)));
     if(pnl.status==='management_calculated')card.append(el(documentRef,'h4','Управленческая прибыль САД · до налога: '+money(pnl.profitBeforeEntityTaxKopecks)));
@@ -113,6 +126,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
     card.append(el(documentRef,'p',pnl.warning));
     view.prepend(card);return;
    }
+   summaryNote.textContent='Причина: '+pnl.reason+'. Подробности ниже.';
    card.append(el(documentRef,'p','Управленческая прибыль САД до налога: не подтверждена ('+pnl.reason+'). Полный аудит не завершён.'));
    if(Array.isArray(pnl.diagnostics?.unknownOperations)&&pnl.diagnostics.unknownOperations.length){
     card.append(el(documentRef,'h4','Неклассифицированные операции платёжного отчёта'));
@@ -278,7 +292,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
   const ordersId=(sadJob?.status==='DONE'?sadJob.reportId:null)||ids.orders||
    (stored.get(month+':all:orders')?.status==='DONE'?
     stored.get(month+':all:orders').reportId:null);
-  if(!ordersId)return;
+  if(!ordersId){summaryNote.textContent='Нет готового отчёта заказов за '+month;return;}
   latestReportIds=new Map(stored);
   const realizationJobs=campaignIds.map(id=>stored.get(
    month+':'+id+':realization'));
@@ -288,7 +302,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
       job.reportId)).join('|');
   const cacheKey=month+':'+ordersId+':'+realizationKey;
   if(!force&&doneKey===cacheKey&&Date.now()-lastRun<15*60*1000)return;
-  running=true;status.textContent='Сопоставляем товары Яндекса с подтверждёнными себестоимостями…';
+  running=true;summaryTitle.textContent='САД · результат '+month;summaryValue.textContent='Выполняется сверка';summaryNote.textContent='Читаем готовые отчёты, без повторной генерации.';status.textContent='Сопоставляем товары Яндекса с подтверждёнными себестоимостями…';
   try{
    const [orders,audit]=await Promise.all([
     api('/api/yandex/report-audit?reportId='+encodeURIComponent(ordersId)),
@@ -422,6 +436,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    showContribution();
    doneKey=financeEvidence.has(month)?cacheKey:'';lastRun=Date.now();
   }catch(e){
+   summaryValue.textContent='Расчёт недоступен';summaryNote.textContent=safeError(e);
    status.textContent='Сопоставление себестоимости недоступно: '+
     safeError(e)+'. Неизвестные значения не заменяются нулём.';
   }finally{running=false;if(pendingRefresh){pendingRefresh=false;void run(true);}}
@@ -436,7 +451,8 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
  windowRef.addEventListener('yandex-finance-ready',()=>{void run(true);});
  windowRef.addEventListener('yandex-auto-jobs-updated',()=>{void run();});
  windowRef.addEventListener('hashchange',()=>{void run();});
- monthNode.addEventListener('change',()=>{doneKey='';void run();});
+ refresh.addEventListener('click',()=>{financeEvidence.delete(monthNode.value);doneKey='';void run(true);});
+ monthNode.addEventListener('change',()=>{summaryTitle.textContent='САД · результат '+monthNode.value;summaryValue.textContent='Расчёт ещё не выполнен';summaryNote.textContent='Ожидаются данные выбранного месяца.';doneKey='';void run();});
  shopNode.addEventListener('change',()=>{doneKey='';void run();});
  void run();
  return true;
