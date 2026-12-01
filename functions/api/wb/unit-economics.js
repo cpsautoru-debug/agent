@@ -1,3 +1,4 @@
+import {onRequestGet as monthSettlement} from './month-settlement.js';
 import {verifySession} from '../auth/session.js';
 import {WB_ACCOUNT,MAX_GROUPS,MAX_COSTS,calculateWbSkuBreakdown}
   from '../../../web/office/wb-unit-economics-core.mjs';
@@ -93,11 +94,30 @@ export function createWbUnitEconomicsHandler({now=Date.now}={}){
       }
       step='reconciliation';
       const summary=calculateWbSkuBreakdown(groupsRaw.results,costRows,stats);
+      // Reuse the existing November management calculation without changing
+      // the date-effective cost registry or the strict historical evidence.
+      let managementCost=null;
+      if(reportMonth==='2026-11'){
+        try{
+          const response=await monthSettlement({request:new Request(url.origin+'/api/wb/month-settlement?month='+reportMonth,{headers:{Cookie:request.headers.get('Cookie')||''}}),env});
+          const data=response.ok?await response.json():null,a=data?.apiContribution;
+          if(data?.code==='wb_month_settlement'&&data.month===reportMonth&&data.source==='WB_FINANCE_API_D1'&&data.readOnly===true&&data.changedRecords===0&&a?.source==='WB_API_AND_OWNER_COST_REFERENCES'&&Array.isArray(a.skuAnalytics)&&a.skuAnalytics.length===summary.articles.filter(x=>x.vendorCode.trim()).length){
+            const map=new Map(a.skuAnalytics.map(x=>[x.sku,x]));
+            const valid=map.size===a.skuAnalytics.length&&summary.articles.every(x=>{
+              const s=map.get(x.vendorCode);
+              return s&&s.soldUnits===x.soldUnits&&s.returnedUnits===x.returnedUnits&&s.productPayoutKopecks-s.attributedFeesKopecks===x.payoutKopecks&&s.attributedFeesKopecks===x.platformFeesKopecks&&Number.isSafeInteger(s.knownSoldCostKopecks)&&s.knownSoldCostKopecks>=0&&typeof s.costComplete==='boolean'&&(!s.costComplete||s.contributionBeforeUnallocatedFeesKopecks===x.payoutKopecks-s.knownSoldCostKopecks);
+            });
+            if(valid&&a.skuAnalytics.reduce((n,s)=>n+s.knownSoldCostKopecks,0)===a.knownSoldCostKopecks){
+              managementCost={source:a.source,month:reportMonth,provisional:true,matchedUnits:a.matchedUnits,knownSoldCostKopecks:a.knownSoldCostKopecks,rows:a.skuAnalytics.map(s=>({sku:s.sku,sold:s.soldUnits,returned:s.returnedUnits,cost:s.costComplete?s.knownSoldCostKopecks:null,contribution:s.costComplete?s.contributionBeforeUnallocatedFeesKopecks:null})),returnRecoveryKopecks:0};
+            }
+          }
+        }catch{}
+      }
       // The pure calculation carries a descriptive "source" of its own.
       // Keep the public API source stable for the strict office UI contract.
       // Object-spread must precede the final, canonical source marker.
       return json(200,{
-        ...summary,
+        ...summary,managementCost,
         code:'wb_unit_economics_preview',
         source:'WB_FINANCE_API_D1',
         readOnly:true,changedRecords:0,asOfMs:now(),
