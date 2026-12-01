@@ -132,6 +132,55 @@ export function createWbMonthSettlement({now=Date.now}={}){
     }catch{}
     return json(200,{...settlement,managementCost,allocation});
    }
+   // Operational November estimate: use explicit dated prices first, then
+   // October owner-confirmed references and narrowly identified model norms.
+   // Never certify carried-forward prices or incomplete report coverage.
+   if(month==='2026-11'){
+    const [sales,history]=await Promise.all([
+      db.prepare(`SELECT r.vendor_code,p.report_id,p.date_from,p.date_to,
+       SUM(CASE WHEN r.seller_oper_name='Продажа' THEN r.quantity ELSE 0 END) sold,
+       SUM(CASE WHEN r.seller_oper_name='Возврат' THEN r.quantity ELSE 0 END) returned
+       FROM wb_finance_api_rows r JOIN wb_finance_api_reports p USING(account_id,report_id)
+       WHERE p.account_id=? AND p.date_from>=? AND p.date_to<? AND p.status='complete'
+       AND r.seller_oper_name IN ('Продажа','Возврат') GROUP BY r.vendor_code,p.report_id LIMIT 10001`).bind(WB_ACCOUNT,start,end).all(),
+      db.prepare(`SELECT vendor_code,cost_kopecks,valid_from,valid_to,status FROM wb_profit_unit_costs
+       WHERE account_id=? AND valid_from<? AND (valid_to IS NULL OR valid_to>='2026-10-01')`).bind(WB_ACCOUNT,end).all()
+    ]);
+    const rows=sales.results,prices=history.results;
+    if(!Array.isArray(rows)||rows.length>10000||!Array.isArray(prices))throw Error('wb_cost_source');
+    const explicit={
+      'веста коричневая с задним подлокотником':420000,
+      'веста с сотами 4 с задним подлокотником':420000,
+      'веста черная с задним подлокотником':420000,
+      'веста черная с черным квадратом с задним подлокотником':420000,
+      'веста №4':420000,'веста №6 с задним подлокотником':420000,
+      'карты_лада_веста_белые_соты':35000,'карты_лада_веста_черные_соты':35000,
+      'карты_приора_серый_квадрат':35000,'карты_шевроле_нива_красные_соты':35000,
+      'чехлы приора сд с серыми сотами (с кокеткой)':319900,
+      'чехлы приора хб с белыми сотами':319900
+    };
+    let known=0,sold=0,returned=0,matchedUnits=0;
+    const missing=new Map(),lines=[];
+    for(const row of rows){
+      if(typeof row.vendor_code!=='string'||![row.sold,row.returned].every(v=>Number.isSafeInteger(v)&&v>=0))throw Error('wb_quantity');
+      sold+=row.sold;returned+=row.returned;if(!row.sold)continue;
+      const current=prices.filter(p=>p.vendor_code===row.vendor_code&&p.status==='confirmed'&&p.valid_from<=row.date_from&&(p.valid_to===null||p.valid_to>=row.date_to));
+      const old=prices.filter(p=>p.vendor_code===row.vendor_code&&p.status==='confirmed'&&p.valid_from==='2026-10-01'&&p.valid_to==='2026-10-31');
+      const cost=current.length===1?current[0].cost_kopecks:current.length===0&&old.length===1?old[0].cost_kopecks:current.length===0&&old.length===0?explicit[row.vendor_code]:null;
+      if(!Number.isSafeInteger(cost)||cost<=0){missing.set(row.vendor_code,(missing.get(row.vendor_code)||0)+row.sold);continue;}
+      known+=row.sold*cost;matchedUnits+=row.sold;
+      lines.push({vendorCode:row.vendor_code,reportId:row.report_id,soldUnits:row.sold,unitCostKopecks:cost,source:current.length?'dated_confirmed':old.length?'october_reference':'owner_model_reference'});
+    }
+    if(![known,sold,returned,matchedUnits].every(Number.isSafeInteger))throw Error('wb_cost_overflow');
+    const partial=settlement.partialAfterWbChargesKopecks;
+    const scenario={status:missing.size?'missing_costs':'provisional',source:'WB_API_AND_OWNER_COST_REFERENCES',
+      coveredDaysByType:settlement.coveredDaysByType,soldUnits:sold,returnedUnits:returned,matchedUnits,
+      knownSoldCostKopecks:known,missingArticles:[...missing].map(([vendorCode,quantity])=>({vendorCode,quantity})),
+      costLines:lines,returnRecoveryKopecks:0,
+      contributionKopecks:missing.size===0&&Number.isSafeInteger(partial)?partial-known:null,
+      finalProfitVerified:false};
+    return json(200,{...settlement,apiContribution:scenario});
+   }
    if(month!=='2026-10'&&settlement.settlementReconciled){
     let managementCost={status:'cost_evidence_incomplete',contributionKopecks:null};
     try{
