@@ -7,6 +7,8 @@ const sum=a=>{let n=0;for(const x of a){if(!count(x)||!integer(n+x))return null;
 const empty=(channel,meaning)=>({channel,meaning,amount:null,sold:null,returned:null,rows:[],status:'unavailable'});
 export function adaptOzon(month,d){
  const out=empty('Ozon','Выручка по XLSX до возвратов');
+ const a=d?.apiContribution;
+ if(d?.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&a?.month===month&&a.source==='OZON_SELLER_API'&&a.mismatchedOperations===0&&Array.isArray(a.skuAnalytics)&&a.skuAnalytics.every(x=>count(x.soldUnits)&&count(x.returnedUnits))&&sum(a.skuAnalytics.map(x=>x.soldUnits))===a.soldUnits&&sum(a.skuAnalytics.map(x=>x.returnedUnits))===a.returnedUnits){return {...out,meaning:'Продажи по API до возвратов',amount:a.salesKopecks,sold:a.soldUnits,returned:a.returnedUnits,status:a.coveredDays===a.expectedDays?'api_period':'api_partial',rows:a.skuAnalytics.map(x=>({sku:String(x.sku),name:'',sold:x.soldUnits,returned:x.returnedUnits,margin:x.marginBeforeOtherFeesKopecks,basis:'После комиссии, до прочих удержаний'}))};}
  const r=d?.result?.report;
  if(d?.target!=='ce9dd331-929d-4c3e-9073-368de3346bc9'||d?.configuration?.month?.month!==month||r?.periodVerified!==true||!integer(r.salesKopecks))return out;
  out.amount=r.salesKopecks;out.status='source_report';
@@ -18,6 +20,8 @@ export function adaptOzon(month,d){
 }
 export function adaptWb(month,d){
  const out=empty('Wildberries','К перечислению за продажи до возвратов и отдельных удержаний');
+ const a=d?.apiContribution;
+ if(d?.code==='wb_month_settlement'&&d.month===month&&d.source==='WB_FINANCE_API_D1'&&d.readOnly===true&&d.changedRecords===0&&Array.isArray(a?.skuAnalytics)&&a.skuAnalytics.every(x=>count(x.soldUnits)&&count(x.returnedUnits))&&sum(a.skuAnalytics.map(x=>x.soldUnits))===a.soldUnits&&sum(a.skuAnalytics.map(x=>x.returnedUnits))===a.returnedUnits)return {...out,amount:d.productPayoutKopecks,sold:a.soldUnits,returned:a.returnedUnits,status:d.reportPeriodCovered?'api_period':'api_partial',rows:a.skuAnalytics.map(x=>({sku:x.sku,name:'',sold:x.soldUnits,returned:x.returnedUnits,margin:x.contributionBeforeUnallocatedFeesKopecks,basis:'После отнесённых удержаний WB'}))};
  if(d?.code!=='wb_month_settlement'||d.month!==month||d.readOnly!==true||d.changedRecords!==0||d.source!=='WB_FINANCE_API_D1'||d.reportPeriodCovered!==true||d.settlementReconciled!==true||!integer(d.productPayoutKopecks))return out;
  out.amount=d.productPayoutKopecks;out.status='source_report';return out;
 }
@@ -65,7 +69,14 @@ export function ozonDailyUnits(month,d){
 export function attachSadSku(month,out,d){
  if(d?.code!=='sad_sales_sku'||d.month!==month||d.campaignId!==149082506||d.readOnly!==true||d.changedRecords!==0||d.coverageComplete!==true||!Array.isArray(d.rows)||d.rows.length>500)return out;
  const rows=d.rows;if(rows.some(x=>typeof x.sku!=='string'||!x.sku||!count(x.sold)||!count(x.returned))||new Set(rows.map(x=>x.sku)).size!==rows.length)return out;
- return {...out,rows,sold:sum(rows.map(x=>x.sold)),returned:sum(rows.map(x=>x.returned)),status:'source_report'};
+ return {...out,rows:rows.map(x=>({...x,margin:x.marginBeforeServicesKopecks,basis:'До услуг и акций Маркета'})),sold:sum(rows.map(x=>x.sold)),returned:sum(rows.map(x=>x.returned)),status:'source_report'};
 }
 export function returnRatio(sold,returned){return count(sold)&&sold>0&&count(returned)?returned/sold:null;}
 export function salesSignal(s){const ratio=returnRatio(s.sold,s.returned);return s.returned>=3&&ratio!==null&&ratio>=0.1?'Проверить причины возвратов':s.group==='A'?'Проверить наличие':'Наблюдать';}
+
+// One volume ranking across marketplace offers, not deduplicated physical products.
+export function unifiedOfferRanking(channels){
+ const rows=channels.flatMap(a=>a.rows.map(x=>({...x,sku:a.channel+': '+x.sku,channel:a.channel,sourceStatus:a.status})));
+ return volumeAbc(rows);
+}
+export function rankMarginWithinChannel(rows){return rows.filter(x=>integer(x.margin)).sort((a,b)=>b.margin-a.margin||String(a.sku).localeCompare(String(b.sku),'ru'));}
