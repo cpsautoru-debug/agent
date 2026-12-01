@@ -84,7 +84,9 @@ export async function onRequestPost({request,env}){
  const job=safeYandexJob(body);
  if(!job)return json(400,{code:'invalid_report_job'});
  try{
-  await env.OZON_FINANCE_DB.prepare(createSql).run();
+  // Existing registry needs DML only; avoid DDL on every write.
+  const table=await env.OZON_FINANCE_DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='yandex_finance_report_jobs'").first();
+  if(!table)await env.OZON_FINANCE_DB.prepare(createSql).run();
   await env.OZON_FINANCE_DB.prepare(
    `INSERT INTO yandex_finance_report_jobs
      (month,scope,report_type,report_id,status,created_at)
@@ -104,7 +106,9 @@ export async function onRequestPost({request,env}){
     job.createdAt).run();
   return json(200,{code:'yandex_report_job_persisted',
    storedContent:'report_id_only'});
- }catch{
-  return json(503,unavailable());
+ }catch(e){
+  const message=String(e?.message||'');
+  const reason=/quota|limit/i.test(message)?'d1_quota':/readonly|permission|not authorized/i.test(message)?'d1_write_denied':/constraint/i.test(message)?'d1_constraint':/no such table/i.test(message)?'d1_schema_missing':'d1_write_failed';
+  return json(503,{...unavailable(),reason});
  }
 }
