@@ -236,6 +236,25 @@ function normalizeComponents(accrual, id) {
   });
 }
 
+// Named monetary fields are not numbered marketplace fee types.
+export function normalizePostingProducts(value) {
+ if(value.accrued_category!=="POSTING")return null;
+ const products=value.posting?.products;
+ if(products==null)return null;
+ if(!Array.isArray(products))throw new FinanceSyncError("invalid_posting_products");
+ const money=v=>v==null?null:moneyToKopecks(v.amount,v.currency);
+ return products.map(p=>{
+  if(!isRecord(p))throw new FinanceSyncError("invalid_posting_product");
+  const sku=skuId(p.sku);
+  const q=p.quantity;
+  const quantity=Number.isSafeInteger(q)&&q>=0?q:null;
+  return {sku,quantity,sellerPriceKopecks:money(p.commission?.seller_price),
+   saleCommissionKopecks:money(p.commission?.sale_commission),
+   deliveryTotalKopecks:money(p.delivery?.total_accrued),
+   quantitySource:quantity===null?null:"posting.products.quantity"};
+ });
+}
+
 function normalizeAccrual(value, requestedDate) {
   if (!isRecord(value)) {
     throw new FinanceSyncError("invalid_accrual");
@@ -275,6 +294,7 @@ function normalizeAccrual(value, requestedDate) {
     category: value.accrued_category || "UNSPECIFIED",
     unitNumber: value.unit_number || null,
     totalKopecks: moneyToKopecks(total.amount, total.currency),
+    postingProducts: normalizePostingProducts(value),
     components: value.accrued_category === 'ITEM' || !value.accrued_category
       ? normalizeComponents(value, id) : normalizeAdditionalFees(value,id)
   };
@@ -459,6 +479,16 @@ function accrualStatements(db, accrual) {
       SOURCE
     ])
   ];
+
+  // Requires migration 20261201_ozon_posting_product_evidence.sql before Worker deployment.
+  if(accrual.operationDate >= "2026-11-01" && accrual.category==="POSTING"){
+    statements.push(prepared(db,`
+      INSERT INTO ozon_api_posting_product_evidence(accrual_id,products_json)
+      SELECT ?,? WHERE EXISTS(SELECT 1 FROM ozon_api_accruals WHERE accrual_id=? AND reconciled=0)
+      ON CONFLICT(accrual_id) DO UPDATE SET products_json=excluded.products_json,updated_at=CURRENT_TIMESTAMP
+      WHERE EXISTS(SELECT 1 FROM ozon_api_accruals WHERE accrual_id=excluded.accrual_id AND reconciled=0)
+    `,[accrual.id,JSON.stringify(accrual.postingProducts),accrual.id]));
+  }
 
   for (const component of accrual.components) {
     statements.push(prepared(db, `
