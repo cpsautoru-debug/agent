@@ -345,6 +345,21 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
   pnl.knownChannelCount+' из 3 каналов · до общих расходов и АУСН',
   pnl.knownChannelCount===3?'':'Не закрыто'));
  root.append(cards);
+ if(interim.ozonApi?.month===pnl.month){
+  const a=interim.ozonApi;
+  const panel=el('section','executive-pnl-summary');
+  panel.append(el('h3','','Ozon · предварительный расчёт из API'));
+  for(const [label,value] of [
+    ['После себестоимости, до общих расходов и АУСН',a.contributionBeforeReturnRecoveryKopecks],
+    ['Расчётный АУСН 8% от продаж за вычетом возвратов',-a.estimatedTaxKopecks],
+    ['После расчётного АУСН, до общих расходов',a.afterEstimatedTaxBeforeAllocationKopecks]
+  ]){
+    const row=el('div','executive-pnl-row');
+    row.append(el('span','',label),el('strong','',money(value)));panel.append(row);
+  }
+  panel.append(el('small','','Возвраты без восстановления себестоимости. Налог — оценка, не начисление ФНС. Не прибавляется к подтверждённой сводке. Общие расходы распределяются только после получения полной выручки каналов.'));
+  root.append(panel);
+ }
  const allocationPanel=el('section','executive-pnl-summary');
  allocationPanel.append(el('h3','','Распределение общих расходов по выручке'));
  const basis={...interim.revenueBasis};
@@ -570,6 +585,20 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
        signal:AbortSignal.timeout(16000)});
       if(!response.ok)throw Error('source_unavailable');
       const data=await response.json();
+      const api=data.apiContribution;
+      if(month==='2026-11'&&api?.month===month&&api.source==='OZON_SELLER_API'&&
+        api.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&api.coveredDays===30&&
+        api.mismatchedOperations===0&&api.missingSkus?.length===0&&api.soldSkuCount===api.matchedSkuCount&&
+        api.finalProfitVerified===false&&api.returnRecoveryPolicy==='owner_approved_conservative_2026-12-01'&&
+        [api.netKopecks,api.knownSoldCostKopecks,api.salesKopecks,api.returnsKopecks,
+        api.contributionBeforeReturnRecoveryKopecks,api.estimatedTaxKopecks,api.afterEstimatedTaxBeforeAllocationKopecks].every(Number.isSafeInteger)&&
+        api.netKopecks-api.knownSoldCostKopecks===api.contributionBeforeReturnRecoveryKopecks&&
+        api.contributionBeforeReturnRecoveryKopecks-api.estimatedTaxKopecks===api.afterEstimatedTaxBeforeAllocationKopecks){
+        interim.ozonApi=api;
+        interim.revenueBasis.ozon=api.salesKopecks+api.returnsKopecks;
+        sourceNotes.ozon='Ноябрь: API, все проданные SKU сопоставлены, возвраты без восстановления. Предварительный результат '+money(api.contributionBeforeReturnRecoveryKopecks)+'. Не включён в подтверждённую сводку.';
+        return;
+      }
       const ozon=summarizeOzonProvisionalProfit(month,data);
        const saved=data.configuration?.expenses?.allocation;
        if(month==='2026-10'&&saved?.month===month&&saved.method==='revenue'&&saved.revenue?.avito===0&&saved.revenue?.offline===0)interim.historicalAllocation=saved;
