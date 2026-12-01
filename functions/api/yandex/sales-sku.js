@@ -1,6 +1,8 @@
 import {json,verifyYandexOwner} from './finance-source.js';
 import {onRequestGet as auditReport} from './report-audit.js';
-import {buildYandexSafeSkuEvidence} from '../../../web/office/yandex-realization-cost-evidence.mjs';
+import {onRequestGet as costAudit} from '../finance/cost-audit.js';
+import {reconcileYandexSharedCosts} from '../../../web/office/yandex-cost-crosswalk-core.mjs';
+import {collectYandexRealizationCandidates,buildYandexSafeSkuEvidence} from '../../../web/office/yandex-realization-cost-evidence.mjs';
 export function createSadSalesSku({audit=auditReport,now=Date.now}={}){
  return async({request,env})=>{
  const u=new URL(request.url),month=u.searchParams.get('month');
@@ -13,9 +15,22 @@ export function createSadSalesSku({audit=auditReport,now=Date.now}={}){
  const internal=new Request(u.origin+'/api/yandex/report-audit?reportId='+encodeURIComponent(job.report_id),{headers:{Cookie:request.headers.get('Cookie')||''}});
  const response=await audit({request:internal,env});
  if(!response.ok)return json(503,{code:'sad_sales_unavailable',month,reason:'archive_unavailable'});
- const evidence=buildYandexSafeSkuEvidence({month,rows:[]},{149082506:await response.json()});
+ const archive=await response.json(),reports={149082506:archive};
+ let costs={month,rows:[]};
+ try{
+  const res=await costAudit({request:new Request(u.origin+'/api/finance/cost-audit?month='+month,{headers:{Cookie:request.headers.get('Cookie')||''}}),env});
+  if(res.ok)costs=reconcileYandexSharedCosts(collectYandexRealizationCandidates(reports,month),await res.json(),month);
+ }catch{}
+ const evidence=buildYandexSafeSkuEvidence(costs,reports);
+ const grossMap=new Map(),refundMap=new Map();
+ let moneyComplete=true;
+ for(const [sheetName,field,map] of [['delivered.json','deliveredPriceSumWithVatAndNoDiscounts',grossMap],['returned.json','returnPriceSumWithVatAndNoDiscounts',refundMap]]){
+  const s=archive.sheets?.find(x=>x.sheet===sheetName),items=s?.realizationSkuSummaries;
+  if(!Array.isArray(items)||s.sumFields?.[field]?.present!==s.rows||s.sumFields[field].invalid!==0||items.some(x=>x.invalidMoneyRows!==0||!Number.isSafeInteger(x.grossKopecks))||items.reduce((n,x)=>n+x.grossKopecks,0)!==s.sumFields[field].totalKopecks||s.recognizedShopRows!==s.rows||s.shops?.some(x=>x.partnerId!==149082506)){moneyComplete=false;break;}
+  for(const x of items)map.set(x.shopSku,x.grossKopecks);
+ }
  if(evidence.issues.length)return json(200,{code:'sad_sales_unavailable',month,reason:'quantity_coverage_incomplete',readOnly:true});
- return json(200,{code:'sad_sales_sku',month,campaignId:149082506,readOnly:true,changedRecords:0,coverageComplete:true,rows:evidence.rows.map(x=>({sku:x.shopSku,name:x.name,sold:x.deliveredUnits,returned:x.returnedUnits}))});
+ return json(200,{code:'sad_sales_sku',month,campaignId:149082506,readOnly:true,changedRecords:0,coverageComplete:true,rows:evidence.rows.map(x=>{const gross=moneyComplete?(grossMap.get(x.shopSku)??0):null,refund=moneyComplete?(refundMap.get(x.shopSku)??0):null,cost=Number.isSafeInteger(x.costKopecks)?x.costKopecks*x.deliveredUnits:null;return {sku:x.shopSku,name:x.name,sold:x.deliveredUnits,returned:x.returnedUnits,grossKopecks:gross,refundKopecks:refund,costKopecks:cost,marginBeforeServicesKopecks:[gross,refund,cost].every(Number.isSafeInteger)?gross-refund-cost:null};})});
  }catch{return json(503,{code:'sad_sales_unavailable',month,reason:'source_unavailable'});}
  };
 }
