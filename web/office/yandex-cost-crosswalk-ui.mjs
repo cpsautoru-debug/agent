@@ -7,7 +7,7 @@ import {reconcileYandexRealizationCosts,collectYandexRealizationCandidates,
  buildYandexSafeSkuEvidence,applicableYandexCampaigns}
  from './yandex-realization-cost-evidence.mjs';
 import {buildYandexPreliminaryContribution,buildSadManagementProfit}
- from './yandex-contribution-core.mjs?v=20261201-sad-plus-reversal';
+ from './yandex-contribution-core.mjs?v=20261201-sad-service-reconcile';
 import {buildYandexMonthlyEvidence} from './yandex-month-evidence.mjs';
 // Matches only official October order SKUs, not every listed product.
 // The page is a read-only reconciliation surface; all prices are per unit.
@@ -113,6 +113,10 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    if(Array.isArray(pnl.diagnostics?.unknownOperations)&&pnl.diagnostics.unknownOperations.length){
     card.append(el(documentRef,'h4','Неклассифицированные операции платёжного отчёта'));
     for(const item of pnl.diagnostics.unknownOperations)card.append(el(documentRef,'p',item.label+' · операций: '+item.rows+' · сумма: '+money(item.amountKopecks)));
+   }
+   if(pnl.reason==='service_or_promo_mismatch'&&pnl.diagnostics){
+    card.append(el(documentRef,'h4','Сверка услуг, акций и досрочных выплат'));
+    for(const [label,key] of [['Выручка реализации','revenueKopecks'],['Услуги по отдельному отчёту','servicesKopecks'],['Услуги по платёжному реестру','paidServicesKopecks'],['Расхождение услуг','serviceDifferenceKopecks'],['Совместные акции за вычетом возвратов','promotionKopecks'],['Досрочные выплаты (сальдо)','earlyPayoutKopecks']])card.append(el(documentRef,'p',label+': '+money(pnl.diagnostics[key])));
    }
    if(pnl.reason==='payment_total_mismatch')card.append(el(documentRef,'p','Контроль платёжного отчёта: архив '+money(pnl.diagnostics?.archiveTotalKopecks)+'; сумма строк '+money(pnl.diagnostics?.ledgerTotalKopecks)));
    if(data.blockers?.length)card.append(el(documentRef,'p','Не закрыто: '+data.blockers.join(', ')));
