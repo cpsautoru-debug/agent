@@ -17,7 +17,7 @@ if(button&&body&&status&&sort&&period){
   const ranking=sort.value==='sales'?items:wbContributionRanking(items);
   const rows=sort.value==='negative'?ranking.filter(x=>x.contribution<0):ranking;
   for(const x of rows){const tr=document.createElement('tr');for(const v of [x.sku,x.sold,x.returned,rub(x.payout),rub(x.fees),rub(x.cost),rub(x.contribution),x.signal||x.review]){const td=document.createElement('td');td.textContent=String(v);tr.append(td);}body.append(tr);}
-  status.textContent='Артикулов: '+rows.length+' из '+items.length+'. '+scopeNote+' Вклад не равен чистой прибыли; рекламный бюджет не утверждён.'+(sort.value==='sales'?'':' Неизвестный вклад не включён в рейтинг.')+(!rows.length&&items.length?' Нет товаров с подтверждённым вкладом для выбранного фильтра.':'');
+  status.textContent='Артикулов: '+rows.length+' из '+items.length+'. '+scopeNote+' Вклад не равен чистой прибыли; рекламный бюджет не утверждён.'+(sort.value==='sales'?'':' Неизвестный вклад не включён в рейтинг.')+(!rows.length&&items.length?' Нет товаров с доступным вкладом для выбранного фильтра.':'');
  }
  sort.addEventListener('change',()=>{if(items.length)render();});
  period.addEventListener('change',clear);
@@ -34,6 +34,16 @@ if(button&&body&&status&&sort&&period){
    if(Number.isSafeInteger(d.confirmedCostSoldUnits)&&Number.isSafeInteger(d.unverifiedCostSoldUnits))scopeNote+=' Себестоимость: подтверждено '+d.confirmedCostSoldUnits+' шт., не подтверждено '+d.unverifiedCostSoldUnits+' шт.';
    const rows=wbUnitEvidence(d);
    if(!rows){status.textContent='Нет подтверждённых данных WB.';return;}
+   const a=d.managementCost;
+   if(m==='2026-11'&&a?.month===m&&a.source==='WB_API_AND_OWNER_COST_REFERENCES'&&a.provisional===true&&Array.isArray(a.rows)){
+    const map=new Map(a.rows.map(x=>[x.sku,x]));
+    if(map.size===a.rows.length&&rows.every(x=>{const s=map.get(x.sku);return s&&s.sold===x.sold&&s.returned===x.returned;})){
+     items=rows.map(x=>{const s=map.get(x.sku);return {...x,cost:Number.isSafeInteger(s.cost)?s.cost:null,contribution:Number.isSafeInteger(s.contribution)?s.contribution:null,review:x.returned>=3&&x.returned/x.sold>=0.1?'Проверить возвраты':Number.isSafeInteger(s.cost)?'Управленческий расчёт':'Уточнить себестоимость'};});
+     const matched=items.filter(x=>Number.isSafeInteger(x.cost)).reduce((n,x)=>n+x.sold,0);
+     scopeNote='Целые завершённые отчёты внутри '+m+'. Полнота календарного месяца не подтверждена. Себестоимость по управленческим нормативам: '+matched+' из '+items.reduce((n,x)=>n+x.sold,0)+' шт. Возвраты без восстановления себестоимости. Исторический датированный справочник не изменён.';
+     render();return;
+    }
+   }
    items=rows;render();
   }catch{if(g===generation)status.textContent='Источник WB недоступен.';}
   finally{if(g===generation)button.disabled=false;}
