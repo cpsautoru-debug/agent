@@ -48,9 +48,26 @@ export async function onRequestGet({request,env}){
     exclusions:['marketplace_points_and_bonus_classification',
      'tax_recognition_date','other_channels_same_taxpayer']};
   }
+  if(month==='2026-11'&&!confirmedMonth){
+   try{
+    const a=await env.OZON_FINANCE_SYNC.getNovemberApiContribution();
+    if(a?.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&a.month===month&&
+       a.source==='OZON_SELLER_API'&&a.coveredDays===30&&a.mismatchedOperations===0&&
+       [a.salesKopecks,a.returnsKopecks].every(safe)&&a.salesKopecks+a.returnsKopecks>=0){
+      const income=a.salesKopecks+a.returnsKopecks;
+      ozon={status:'estimate_sales_less_returns_only',source:'OZON_SELLER_API',
+       taxRateBps:800,incomeKopecks:income,taxEstimateKopecks:roundRate(income,800),
+       verifiedByFNS:false,exclusions:['marketplace_points_and_bonus_classification','tax_recognition_date','other_channels_same_taxpayer']};
+      if(safe(a.afterEstimatedTaxBeforeAllocationKopecks)&&
+         a.returnRecoveryPolicy==='owner_approved_conservative_2026-12-01'&&a.missingSkus?.length===0&&
+         a.contributionBeforeReturnRecoveryKopecks-ozon.taxEstimateKopecks===a.afterEstimatedTaxBeforeAllocationKopecks)
+       ozon.managementAfterTaxBeforeOverheadKopecks=a.afterEstimatedTaxBeforeAllocationKopecks;
+    }
+   }catch{/* Missing API evidence is not zero income. */}
+  }
   // A management estimate after tax is shown only if the canonical
   // finance API agrees with the official XLSX AND dated product cost is complete.
-  if(ozon.taxEstimateKopecks!==null&&
+  if(confirmedMonth&&ozon.taxEstimateKopecks!==null&&
      typeof env.OZON_FINANCE_SYNC.getProfitData==='function'){
    try{
    const canonical=await env.OZON_FINANCE_SYNC.getProfitData(month);
