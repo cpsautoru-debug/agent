@@ -7,7 +7,7 @@ import {reconcileYandexRealizationCosts,collectYandexRealizationCandidates,
  buildYandexSafeSkuEvidence,applicableYandexCampaigns}
  from './yandex-realization-cost-evidence.mjs';
 import {buildYandexPreliminaryContribution,buildSadManagementProfit}
- from './yandex-contribution-core.mjs?v=20261201-sad-payment-diagnostics';
+ from './yandex-contribution-core.mjs?v=20261201-sad-plus-reversal';
 import {buildYandexMonthlyEvidence} from './yandex-month-evidence.mjs';
 // Matches only official October order SKUs, not every listed product.
 // The page is a read-only reconciliation surface; all prices are per unit.
@@ -105,6 +105,7 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
     card.append(el(documentRef,'h4','Операционный результат САД · до общих расходов и налога: '+money(pnl.operatingProfitKopecks)));
     if(pnl.status==='management_calculated')card.append(el(documentRef,'h4','Управленческая прибыль САД · до налога: '+money(pnl.profitBeforeEntityTaxKopecks)));
     else card.append(el(documentRef,'p','Прибыль после общих расходов ожидает распределения; неизвестная сумма не заменяется нулём.'));
+    if(pnl.plusReversalKopecks)card.append(el(documentRef,'p','Возврат компенсации Плюса в платежах: '+money(pnl.plusReversalKopecks)+' · сверка периода отдельно.'));
     card.append(el(documentRef,'p',pnl.warning));
     view.prepend(card);return;
    }
