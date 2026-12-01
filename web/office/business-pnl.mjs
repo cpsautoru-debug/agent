@@ -8,7 +8,7 @@ import {yandexPnlCardMetric} from './yandex-pnl-card.mjs?v=20261124-margin-first
 import {loadYandexCostSnapshot} from './yandex-snapshot-dashboard.mjs?v=20261125-order-id-delivery-cohort';
 import {applyYandexCostToChannels} from './marketplace-channel-scope.mjs?v=20261125-order-id-delivery-cohort';
 import {readOctoberBusinessOverhead} from './business-overhead-core.mjs';
-import {buildSadManagementProfit} from './yandex-contribution-core.mjs?v=20261201-sad-monthly';
+import {buildSadManagementProfit} from './yandex-contribution-core.mjs?v=20261201-sad-plus-reversal';
 import {reconcileYandexSharedCosts} from './yandex-cost-crosswalk-core.mjs';
 import {collectYandexRealizationCandidates} from './yandex-realization-cost-evidence.mjs';
 import {ownerFnsTaxReference} from './owner-fns-tax-reference.mjs';
