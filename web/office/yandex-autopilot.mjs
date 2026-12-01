@@ -9,6 +9,8 @@ const GAP_MS=130000; // official goods-realization: max one generation / 2 min
 const INTERVAL=30000;
 const TYPES=['orders','services','payments'];
 const CAMPAIGNS=[149082506,149106500];
+const campaignsFor=month=>month>='2026-10'?[149082506]:CAMPAIGNS;
+const targetsFor=month=>[...TYPES.map(type=>({scope:'all',type})),...campaignsFor(month).map(campaignId=>({scope:String(campaignId),campaignId,type:'realization'}))];
 const safeMonth=/^20\d{2}-(0[1-9]|1[0-2])$/;
 const key=(month,scope,type)=>month+':'+scope+':'+type;
 export function isClosedYandexMonth(month,now=Date.now()){
@@ -105,7 +107,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
     if(existing.size&&serverWritable)void persistJobs(existing);
     return;
    }
-   if(response.code!=='yandex_report_jobs_saved')return;
+   if(response.code!=='yandex_report_jobs_saved')throw Error('report_registry_unavailable');
    const local=jobs();
    const combined=mergeYandexRemoteJobs(local,response.jobs||[]);
    if([...combined].some(([key,val])=>
@@ -122,7 +124,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
      stored.createdAt<job.createdAt||
      (stored.status!==job.status&&job.status==='DONE');
    }))void persistJobs(combined);
-  }catch{/* Local-only operation remains intact. */}
+  }catch{fetchedRemoteMonth=null;throw Error('report_registry_unavailable');}
  }
  // Start while the office is open, not only after a finance-menu click.
  // Protected API endpoints still require an authenticated owner session.
@@ -138,7 +140,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    'Обновляется автоматически при открытом офисе.'+
    (error?' Последнее отклонение: '+error+'.':'');
   const blocks=[];
-  for(const campaign of CAMPAIGNS){
+  for(const campaign of campaignsFor(month)){
    const x=summaries.get(month+':'+campaign);
    const job=list[CAMPAIGNS.indexOf(campaign)+TYPES.length];
    const name=campaign===CAMPAIGNS[0]?'САД':'автосклад';
@@ -150,7 +152,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    else if(job?.status==='FAILED')blocks.push(name+
     ': отчёт не сформирован ('+(job.subStatus||'UNKNOWN')+')');
   }
-  const both=CAMPAIGNS.map(x=>summaries.get(month+':'+x));
+  const both=campaignsFor(month).map(x=>summaries.get(month+':'+x));
   if(both.every(x=>x&&Number.isSafeInteger(x.delivered)&&
     Number.isSafeInteger(x.returned))){
    blocks.unshift('ИП · по отчётам реализации: доставлено '+
@@ -159,7 +161,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
     '. Количество не является себестоимостью или чистой прибылью');
   }
   details.textContent=blocks.join(' | ')||
-   'Доставленные и возвращённые единицы подтянутся из двух отчётов реализации.';
+   'Доставленные и возвращённые единицы подтянутся из отчётов действующих магазинов.';
  };
  let nextError='';
  async function tick(){
@@ -174,15 +176,13 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    }
    if(!checkedCampaigns){
     const result=await api('/api/yandex/finance-reports?action=discover');
-    if(result.ownerConfirmedSingleOoo!==true||
-     !CAMPAIGNS.every(id=>result.campaigns?.some(c=>c.campaignId===id)))
+    if(result.code!=='yandex_campaigns_discovered'||result.businesses?.length!==1||
+     !campaignsFor(month).every(id=>result.campaigns?.some(c=>c.campaignId===id)))
      throw Error('yandex_shops_not_verified');
     checkedCampaigns=true;
    }
    await loadRemoteJobs(month);
-   const targets=[...TYPES.map(type=>({scope:'all',type})),
-    ...CAMPAIGNS.map(campaignId=>({scope:String(campaignId),
-      campaignId,type:'realization'}))];
+   const targets=targetsFor(month);
    const map=jobs();
    // Inspect at most two jobs per tick. Official NO_DATA is a
    // distinguished outcome, not a zero-income or zero-units report.
@@ -242,13 +242,13 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    if(changed)save(map);
    // The three archives can already be audited while the two realization
    // jobs are still pending. Do not re-download all three every 30 seconds.
-   if(TYPES.every(type=>map.get(key(month,'all',type))?.audited)&&
+   if(targets.every(x=>{const j=map.get(key(month,x.scope,x.type));return j?.audited&&!j.noData&&j.status==='DONE';})&&
      announcedMonth!==month){
     announcedMonth=month;
     windowRef.dispatchEvent(new Event('yandex-finance-ready'));
    }
    const missing=targets.find(x=>!map.has(key(month,x.scope,x.type)));
-   if(missing&&Date.now()-last()>=GAP_MS){
+   if(missing&&serverWritable&&Date.now()-last()>=GAP_MS){
     // Persist throttle before upstream request, even on 429/timeouts.
     stamp();
     const payload=await api('/api/yandex/finance-reports',{
@@ -261,7 +261,9 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
     map.set(key(month,missing.scope,missing.type),{
      reportId:payload.reportId,status:'PENDING',createdAt:Date.now(),
      audited:false});
-    save(map);
+    saveYandexReportJobs(storage,map);
+    await persistJobs(new Map([[key(month,missing.scope,missing.type),map.get(key(month,missing.scope,missing.type))]]));
+    windowRef.dispatchEvent(new Event('yandex-auto-jobs-updated'));
    }
    nextError=cycleError;
    paint(month,targets.map(x=>map.get(key(month,x.scope,x.type))||{}),
@@ -272,8 +274,7 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    nextError=/^[a-z_]{3,80}$/.test(e?.message||'')?
     e.message:'source_temporarily_unavailable';
    const map=jobs();
-   const targets=[...TYPES.map(type=>key(month,'all',type)),
-    ...CAMPAIGNS.map(id=>key(month,id,'realization'))];
+   const targets=targetsFor(month).map(x=>key(month,x.scope,x.type));
    paint(month,targets.map(k=>map.get(k)||{}),nextError);
   }finally{busy=false;}
  }
