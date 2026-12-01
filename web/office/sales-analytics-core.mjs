@@ -69,7 +69,8 @@ export function ozonDailyUnits(month,d){
 export function attachSadSku(month,out,d){
  if(d?.code!=='sad_sales_sku'||d.month!==month||d.campaignId!==149082506||d.readOnly!==true||d.changedRecords!==0||d.coverageComplete!==true||!Array.isArray(d.rows)||d.rows.length>500)return out;
  const rows=d.rows;if(rows.some(x=>typeof x.sku!=='string'||!x.sku||!count(x.sold)||!count(x.returned))||new Set(rows.map(x=>x.sku)).size!==rows.length)return out;
- return {...out,promotion:d.promotion,rows:rows.map(x=>({...x,margin:x.marginBeforeServicesKopecks,basis:'До услуг и акций Маркета'})),sold:sum(rows.map(x=>x.sold)),returned:sum(rows.map(x=>x.returned)),status:'source_report'};
+ const gross=rows.every(x=>count(x.grossKopecks))?sum(rows.map(x=>x.grossKopecks)):null;
+ return {...out,meaning:gross!==null?'Реализация до возвратов и услуг (Сад)':out.meaning,amount:gross??out.amount,promotion:d.promotion,rows:rows.map(x=>({...x,margin:x.marginBeforeServicesKopecks,basis:'До услуг и акций Маркета'})),sold:sum(rows.map(x=>x.sold)),returned:sum(rows.map(x=>x.returned)),status:'source_report'};
 }
 export function returnRatio(sold,returned){return count(sold)&&sold>0&&count(returned)?returned/sold:null;}
 export function salesSignal(s){const ratio=returnRatio(s.sold,s.returned);return s.returned>=3&&ratio!==null&&ratio>=0.1?'Проверить причины возвратов':s.group==='A'?'Проверить наличие':'Наблюдать';}
