@@ -8,7 +8,7 @@ const empty=(channel,meaning)=>({channel,meaning,amount:null,sold:null,returned:
 export function adaptOzon(month,d){
  const out=empty('Ozon','Выручка по XLSX до возвратов');
  const a=d?.apiContribution;
- if(d?.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&a?.month===month&&a.source==='OZON_SELLER_API'&&a.mismatchedOperations===0&&Array.isArray(a.skuAnalytics)&&a.skuAnalytics.every(x=>count(x.soldUnits)&&count(x.returnedUnits))&&sum(a.skuAnalytics.map(x=>x.soldUnits))===a.soldUnits&&sum(a.skuAnalytics.map(x=>x.returnedUnits))===a.returnedUnits){return {...out,meaning:'Продажи по API до возвратов',amount:a.salesKopecks,sold:a.soldUnits,returned:a.returnedUnits,status:a.coveredDays===a.expectedDays?'api_period':'api_partial',rows:a.skuAnalytics.map(x=>({sku:String(x.sku),name:'',sold:x.soldUnits,returned:x.returnedUnits,margin:x.marginBeforeOtherFeesKopecks,basis:'После комиссии, до прочих удержаний'}))};}
+ if(d?.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&a?.month===month&&a.source==='OZON_SELLER_API'&&a.mismatchedOperations===0&&Array.isArray(a.skuAnalytics)&&a.skuAnalytics.every(x=>count(x.soldUnits)&&count(x.returnedUnits))&&sum(a.skuAnalytics.map(x=>x.soldUnits))===a.soldUnits&&sum(a.skuAnalytics.map(x=>x.returnedUnits))===a.returnedUnits){return {...out,meaning:'Продажи по API до возвратов',amount:a.salesKopecks,promotion:a.promotionEvidence,sold:a.soldUnits,returned:a.returnedUnits,status:a.coveredDays===a.expectedDays?'api_period':'api_partial',rows:a.skuAnalytics.map(x=>({sku:String(x.sku),name:'',sold:x.soldUnits,returned:x.returnedUnits,margin:x.marginBeforeOtherFeesKopecks,basis:'После комиссии, до прочих удержаний'}))};}
  const r=d?.result?.report;
  if(d?.target!=='ce9dd331-929d-4c3e-9073-368de3346bc9'||d?.configuration?.month?.month!==month||r?.periodVerified!==true||!integer(r.salesKopecks))return out;
  out.amount=r.salesKopecks;out.status='source_report';
@@ -80,3 +80,11 @@ export function unifiedOfferRanking(channels){
  return volumeAbc(rows);
 }
 export function rankMarginWithinChannel(rows){return rows.filter(x=>integer(x.margin)).sort((a,b)=>b.margin-a.margin||String(a.sku).localeCompare(String(b.sku),'ru'));}
+
+export function promotionSummary(channels,sad){
+ const oz=channels.find(x=>x.channel==='Ozon')?.promotion;
+ const valid=oz?.source==='OZON_FINANCE_ACCRUALS'&&oz.complete===true&&oz.includedInSettlement===true&&Number.isSafeInteger(oz.expenseKopecks);
+ return [{channel:'Ozon',expense:valid?oz.expenseKopecks:null,ratio:valid?oz.shareOfAllSalesBps:null,description:'Начисления за клики и продвижение; доля всех продаж, не ДРР кампаний'},
+ {channel:'Wildberries',expense:null,ratio:null,description:'Нет подтверждённого рекламного источника'},
+ {channel:'Яндекс Маркет · Сад',expense:Number.isSafeInteger(sad?.paidPromotionKopecks)?sad.paidPromotionKopecks:null,discounts:Number.isSafeInteger(sad?.discountsKopecks)?sad.discountsKopecks:null,ratio:null,description:'Буст продаж и показов; скидки по акциям отдельно'}];
+}
