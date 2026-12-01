@@ -8,7 +8,7 @@ import {yandexPnlCardMetric} from './yandex-pnl-card.mjs?v=20261124-margin-first
 import {loadYandexCostSnapshot} from './yandex-snapshot-dashboard.mjs?v=20261125-order-id-delivery-cohort';
 import {applyYandexCostToChannels} from './marketplace-channel-scope.mjs?v=20261125-order-id-delivery-cohort';
 import {readOctoberBusinessOverhead} from './business-overhead-core.mjs';
-import {buildSadManagementProfit} from './yandex-contribution-core.mjs?v=20261201-sad-plus-reversal';
+import {buildSadManagementProfit} from './yandex-contribution-core.mjs?v=20261201-sad-accrual';
 import {reconcileYandexSharedCosts} from './yandex-cost-crosswalk-core.mjs';
 import {collectYandexRealizationCandidates} from './yandex-realization-cost-evidence.mjs';
 import {ownerFnsTaxReference} from './owner-fns-tax-reference.mjs';
@@ -478,6 +478,11 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
     const sad=buildSadManagementProfit(month,{services,payments},realizations,ozon?.configuration?.expenses,costs);
     if(id!==serial||monthInput.value!==month)return;
     interim.sadManagement=sad;
+    if(sad.status==='management_direct_provisional'&&Number.isSafeInteger(sad.operatingProfitKopecks)){
+     base.channels.yandex={status:'unknown',profitKopecks:null};
+     sourceNotes.yandex='САД: предварительный операционный результат '+money(sad.operatingProfitKopecks)+'. Несверенная разница услуг '+money(sad.serviceDifferenceKopecks)+'. Не включено в подтверждённую сводную прибыль.';
+     return;
+    }
     if(!['management_calculated','management_direct_calculated'].includes(sad.status)||!Number.isSafeInteger(sad.operatingProfitKopecks)){delete base.channels.yandex;sourceNotes.yandex='САД: '+(sad.reason||'incomplete');return;}
     base.channels.yandex={status:'known_cost_result',profitKopecks:sad.operatingProfitKopecks};
     sourceNotes.yandex='САД: услуги и акции учтены однократно, возврат без восстановления себестоимости. Операционный результат до общих расходов: '+money(sad.operatingProfitKopecks)+'. Полный аудит не завершён.';
