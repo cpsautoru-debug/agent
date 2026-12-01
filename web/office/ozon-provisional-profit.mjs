@@ -114,8 +114,8 @@ export function attachOzonProvisionalProfit({documentRef=document,fetcher=fetch}
  let generation=0;
  const load=async()=>{
   const thisRun=++generation,month=monthInput.value;
-  if(!['2026-10','2026-11'].includes(month)){
-   text.textContent='Расчёт по доступным источникам пока поддерживает октябрь и ноябрь 2026.';
+  if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||month<'2026-10'){
+   text.textContent='Расчёт по доступным источникам поддерживает периоды с октября 2026.';
    return;
   }
   button.disabled=true;
@@ -127,16 +127,16 @@ export function attachOzonProvisionalProfit({documentRef=document,fetcher=fetch}
    });
    if(!response.ok)throw Error('source_unavailable');
    const data=await response.json();
-   if(month==='2026-11'&&data.apiContribution){
+   if(month>='2026-11'&&data.apiContribution){
     const a=data.apiContribution;
     const valid=a.month===month&&a.source==='OZON_SELLER_API'&&a.status==='provisional'&&
-      a.coveredDays===30&&a.mismatchedOperations===0&&Array.isArray(a.missingSkus)&&a.missingSkus.length===0&&
+      a.periodClosed===true&&Number.isSafeInteger(a.expectedDays)&&a.expectedDays===new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate()&&a.coveredDays===a.expectedDays&&a.mismatchedOperations===0&&Array.isArray(a.missingSkus)&&a.missingSkus.length===0&&
       a.soldSkuCount===a.matchedSkuCount&&a.soldUnits>0&&
       [a.netKopecks,a.knownSoldCostKopecks,a.contributionBeforeReturnRecoveryKopecks].every(Number.isSafeInteger)&&
       a.netKopecks-a.knownSoldCostKopecks===a.contributionBeforeReturnRecoveryKopecks&&a.finalProfitVerified===false;
     const rub=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(n/100);
     if(generation===thisRun&&monthInput.value===month)text.textContent=valid?
-      ['Ноябрь Ozon — предварительный расчёт напрямую из API (без XLSX)',
+      [month+' Ozon — предварительный расчёт напрямую из API (без XLSX)',
        'Начисления после удержаний: '+rub(a.netKopecks),
        'Себестоимость '+a.soldUnits+' проданных единиц: −'+rub(a.knownSoldCostKopecks),
        'Прибыль до восстановления себестоимости возвратов, общих расходов и налога: '+rub(a.contributionBeforeReturnRecoveryKopecks),
@@ -157,7 +157,7 @@ export function attachOzonProvisionalProfit({documentRef=document,fetcher=fetch}
  let autoLoaded='';
  const auto=()=>{
   if(typeof window==='undefined'||window.location.hash.split('/')[0]!=='#ozonProfit')return;
-  if(['2026-10','2026-11'].includes(monthInput.value)&&autoLoaded!==monthInput.value){
+  if(/^20\d{2}-(0[1-9]|1[0-2])$/.test(monthInput.value)&&monthInput.value>='2026-10'&&autoLoaded!==monthInput.value){
    autoLoaded=monthInput.value;void load();
   }
  };
