@@ -11,7 +11,9 @@ const MISSING="SELECT a.sku,MAX(a.seller_article) AS article,COUNT(*) AS operati
 export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}){
  return async function({request,env}){
   if(request.method!=='GET')return respond(405,{code:'method_not_allowed'});
-  if(new URL(request.url).search)return respond(400,{code:'invalid_scope'});
+  const params=new URL(request.url).searchParams;
+  const month=params.get('month');
+  if((month!==null&&!/^202[6-9]-(0[1-9]|1[0-2])$/.test(month))||[...params.keys()].some(k=>k!=='month')||params.getAll('month').length>1)return respond(400,{code:'invalid_scope'});
   if(!env?.OZON_FINANCE_DB||!env.OFFICE_SESSION_SECRET||
      !env.OFFICE_ALLOWED_EMAIL||!env.OZON_FINANCE_SYNC)return respond(503,{code:'configuration_unavailable'});
   try{
@@ -21,7 +23,7 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
    if(owner?.allowed!==1)return respond(403,{code:'forbidden'});
    if(!env.OZON_CLIENT_ID||!env.OZON_API_KEY)
     return respond(503,{code:'ozon_seller_credentials_missing'});
-   const result=await env.OZON_FINANCE_DB.prepare(MISSING).all();
+   const result=month===null?await env.OZON_FINANCE_DB.prepare(MISSING).all():await env.OZON_FINANCE_DB.prepare(`SELECT json_extract(j.value,'$.sku') AS sku,NULL AS article,COUNT(*) AS operation_rows,MIN(a.operation_date) AS first_date,MAX(a.operation_date) AS last_date FROM ozon_api_posting_product_evidence e JOIN ozon_api_accruals a USING(accrual_id),json_each(e.products_json) j WHERE a.period=? AND json_extract(j.value,'$.sellerPriceKopecks')>0 GROUP BY sku ORDER BY operation_rows DESC LIMIT 101`).bind(month).all();
    const rows=result?.results;
    if(!Array.isArray(rows)||rows.length>100)return respond(503,{code:'sku_limit_exceeded'});
    const profit=await env.OZON_FINANCE_SYNC.getProfitDocument('costs');
@@ -30,7 +32,7 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
      return respond(503,{code:'ozon_profit_cost_source_unavailable'});
    const priced=new Set(profit.value.entries.filter(x=>x.status==='confirmed')
     .map(x=>String(x.sku)));
-   const missingRows=rows.filter(x=>!priced.has(String(x.sku)));
+   const missingRows=rows.filter(x=>month===null?!priced.has(String(x.sku)):!profit.value.entries.some(e=>String(e.sku)===String(x.sku)&&e.status==='confirmed'&&e.validFrom<=x.first_date&&(e.validTo===null||e.validTo>=x.last_date)));
    const skus=missingRows.map(x=>String(x.sku));
    if(skus.some(x=>!/^\d{1,18}$/.test(x))||new Set(skus).size!==skus.length)
     return respond(503,{code:'invalid_sku_catalog'});
@@ -57,7 +59,7 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
      operationRows:sourceRow?.operation_rows??0,
      referenceCostKopecks:reference?.costKopecks??null,
      referenceModel:reference?.category??null,referenceSource:reference?.source??null,
-     exactArticleMatch:x.offerId===sourceRow?.article,
+     exactArticleMatch:typeof sourceRow?.article==='string'&&x.offerId===sourceRow.article,
      priceStatus:'candidate_not_applied',
      historicalCostVerified:false};
    });
