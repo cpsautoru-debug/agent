@@ -2,8 +2,8 @@
 export function financeOverview(pnl,management){
  const verified=pnl?.verified===true;
  return [
- {label:verified?'Чистая прибыль':'Расчётная прибыль',amount:verified?pnl.finalProfitKopecks:management?.profitKopecks??null,note:verified?'Источники закрыты':'Управленческий итог; не окончательное закрытие'},
- {label:'Результат маркетплейсов',amount:pnl?.knownChannelsTotalKopecks??null,note:pnl?(pnl.knownChannelCount+' из 3 каналов · до общих расходов и налога'):'Ожидаем данные'},
+ {label:verified?'Чистая прибыль':'Расчётная прибыль',amount:verified?pnl.finalProfitKopecks:management?.profitKopecks??null,note:verified?'Источники закрыты':management?.provisional?'Предварительно · период и налог не закрыты':'Управленческий итог; не окончательное закрытие'},
+ {label:'Результат маркетплейсов',amount:management?.visibleContributionKopecks??pnl?.knownChannelsTotalKopecks??null,note:pnl?((management?.visibleContributionProvisional?'Предварительно · ':'')+(management?.visibleChannelCount??pnl.knownChannelCount)+' из 3 каналов · до общих расходов и налога'):'Ожидаем данные'},
  {label:'Дополнительные расходы',amount:pnl?.sharedExpenseTotalKopecks??null,note:pnl?.sharedExpensesComplete===true?'Полнота регистра подтверждена':'Известный регистр; полнота расходов не подтверждена'},
  {label:'АУСН в расчёте',amount:management?.taxKopecks??null,note:management?.taxHint||'Источник не подтверждён'}
  ];
