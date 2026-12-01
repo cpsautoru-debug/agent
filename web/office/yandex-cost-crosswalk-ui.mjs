@@ -7,7 +7,7 @@ import {reconcileYandexRealizationCosts,collectYandexRealizationCandidates,
  buildYandexSafeSkuEvidence,applicableYandexCampaigns}
  from './yandex-realization-cost-evidence.mjs';
 import {buildYandexPreliminaryContribution,buildSadManagementProfit}
- from './yandex-contribution-core.mjs?v=20261201-sad-service-reconcile';
+ from './yandex-contribution-core.mjs?v=20261201-sad-accrual';
 import {buildYandexMonthlyEvidence} from './yandex-month-evidence.mjs';
 // Matches only official October order SKUs, not every listed product.
 // The page is a read-only reconciliation surface; all prices are per unit.
@@ -100,11 +100,15 @@ export function attachYandexCostCrosswalk({documentRef=document,fetcher=fetch,
    card.append(el(documentRef,'p','Себестоимость доставленных товаров: '+money(data.deliveredManufacturingCostKopecks)));
    card.append(el(documentRef,'h4','Промежуточный результат до возвратов и отдельных услуг: '+money(data.reviewContributionBeforeReturnsKopecks)));
    const pnl=buildSadManagementProfit(latestCosts.month,sources,latestCosts.realizationReports,expenseEvidence.get(latestCosts.month),latestCosts.costAudit);
-   if(['management_calculated','management_direct_calculated'].includes(pnl.status)){
+   if(['management_calculated','management_direct_calculated','management_direct_provisional'].includes(pnl.status)){
     for(const [label,value] of [['Реализация за вычетом возврата',pnl.revenueKopecks],['Услуги Маркета',pnl.servicesKopecks],['Совместные акции',pnl.promotionKopecks],['Себестоимость',pnl.costKopecks],['Общие расходы',pnl.overheadKopecks]])card.append(el(documentRef,'p',label+': '+money(value)));
-    card.append(el(documentRef,'h4','Операционный результат САД · до общих расходов и налога: '+money(pnl.operatingProfitKopecks)));
+    card.append(el(documentRef,'h4',(pnl.status==='management_direct_provisional'?'Предварительный операционный результат САД · до общих расходов и налога: ':'Операционный результат САД · до общих расходов и налога: ')+money(pnl.operatingProfitKopecks)));
     if(pnl.status==='management_calculated')card.append(el(documentRef,'h4','Управленческая прибыль САД · до налога: '+money(pnl.profitBeforeEntityTaxKopecks)));
     else card.append(el(documentRef,'p','Прибыль после общих расходов ожидает распределения; неизвестная сумма не заменяется нулём.'));
+    if(pnl.status==='management_direct_provisional'){
+     for(const [label,value] of [['Услуги по платёжному реестру',pnl.paidServicesKopecks],['Несверенная разница начислений и удержаний',pnl.serviceDifferenceKopecks]])card.append(el(documentRef,'p',label+': '+money(value)));
+     card.append(el(documentRef,'p','Расхождение не вычитается повторно. До завершения сверки результат не входит в подтверждённую сводную прибыль.'));
+    }
     if(pnl.plusReversalKopecks)card.append(el(documentRef,'p','Возврат компенсации Плюса в платежах: '+money(pnl.plusReversalKopecks)+' · сверка периода отдельно.'));
     card.append(el(documentRef,'p',pnl.warning));
     view.prepend(card);return;
