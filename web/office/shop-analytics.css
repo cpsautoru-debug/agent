@@ -63,3 +63,32 @@
  #salesAnalyticsDailyRows td:nth-child(2){--analytics-label:"Продано"}
  #salesAnalyticsDailyRows td:nth-child(3){--analytics-label:"Возвращено"}
 }
+
+/* Executive sales ranking: compact, responsive, no changes to finance logic. */
+.sales-compact-ranking{margin:24px 0;min-width:0}
+.sales-compact-ranking:empty{display:none}
+.sales-kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.sales-kpi{border:1px solid #dce3ec;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.sales-kpi small{opacity:.75}.sales-kpi strong{font-size:1.5rem}
+.sales-ranking-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:16px 0}
+.sales-ranking-controls label{display:flex;flex-direction:column;gap:5px;font-size:.875rem}
+.sales-ranking-controls select,.sales-ranking-controls input{min-height:42px;max-width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:var(--panel-bg,transparent);color:inherit}
+.sales-ranking-scroll{max-width:100%;overflow-x:auto;margin-bottom:12px}
+.sales-ranking-scroll table{table-layout:auto!important;min-width:580px}
+.sales-ranking-scroll td:first-child{width:48%;overflow-wrap:anywhere}
+.sales-ranking-scroll td:not(:first-child),.sales-ranking-scroll th:not(:first-child){white-space:nowrap;text-align:right}
+.sales-ranking-scroll td small{display:block;margin-top:4px;opacity:.7;font-size:.78rem}
+.sales-ranking-scroll td strong{font-weight:600}
+#salesAnalyticsRows td:nth-child(n+3){white-space:nowrap;overflow-wrap:normal}
+#salesAnalyticsRows td:nth-child(2){min-width:12rem}
+@media(max-width:700px){
+ .sales-kpi-grid{gap:6px}.sales-kpi{padding:10px}.sales-kpi strong{font-size:1.1rem}
+ .sales-ranking-controls>*{flex:1 1 42%;min-width:0}
+ .sales-ranking-scroll table{min-width:0!important}
+ .sales-ranking-scroll td{white-space:normal!important}
+ .sales-ranking-scroll td:nth-child(1){--analytics-label:"Товар"}
+ .sales-ranking-scroll td:nth-child(2){--analytics-label:"Продано"}
+ .sales-ranking-scroll td:nth-child(3){--analytics-label:"Возвраты"}
+ .sales-ranking-scroll td:nth-child(4){--analytics-label:"ABC"}
+ .sales-ranking-scroll td:nth-child(5){--analytics-label:"Маржа"}
+}
