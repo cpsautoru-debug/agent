@@ -329,21 +329,30 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
   const node=el('article','executive-pnl-card');
   node.append(el('h2','',title),el('strong','executive-pnl-amount',executiveMoney(amount)),
    el('span','executive-pnl-caption',caption));
-  if(status==='Не закрыто'){
+  if(status==='Не закрыто'||status==='Предварительно'){
    const flag=el('span','executive-pnl-status',status);
    flag.dataset.status='incomplete';
    node.append(flag);
   }
   return node;
  }
- for(const ch of pnl.channels)
-  cards.append(card(labels[ch.id],ch.profitKopecks,
-   Number.isSafeInteger(ch.profitKopecks)?
-    'После известных прямых затрат':'Нет полного расчёта',
-   ch.status==='unknown'?'Не закрыто':''));
- cards.append(card('Итого',pnl.knownChannelsTotalKopecks,
-  pnl.knownChannelCount+' из 3 каналов · до общих расходов и АУСН',
-  pnl.knownChannelCount===3?'':'Не закрыто'));
+ const shown=pnl.channels.map(ch=>{
+  if(Number.isSafeInteger(ch.profitKopecks))return {id:ch.id,amount:ch.profitKopecks,provisional:false};
+  const oz=interim.ozonApi,ya=interim.sadManagement,wb=interim.wbApi;
+  const candidate=ch.id==='ozon'&&oz?.month===pnl.month?oz.contributionBeforeReturnRecoveryKopecks:
+   ch.id==='yandex'&&ya?.month===pnl.month&&ya.status==='management_direct_provisional'?ya.operatingProfitKopecks:
+   ch.id==='wb'&&wb?.month===pnl.month?wb.contributionKopecks:null;
+  return {id:ch.id,amount:Number.isSafeInteger(candidate)?candidate:null,provisional:Number.isSafeInteger(candidate)};
+ });
+ for(const ch of shown)cards.append(card(labels[ch.id],ch.amount,
+   ch.provisional?'Предварительно · после известных прямых затрат':
+   Number.isSafeInteger(ch.amount)?'После известных прямых затрат':'Нет полного расчёта',
+   ch.provisional?'Предварительно':Number.isSafeInteger(ch.amount)?'':'Не закрыто'));
+ const visible=shown.filter(ch=>Number.isSafeInteger(ch.amount));
+ const shownTotal=visible.length?visible.reduce((n,ch)=>n+ch.amount,0):null;
+ cards.append(card('Итого',shownTotal,
+  visible.length+' из 3 каналов · до общих расходов и АУСН',
+  visible.length<3?'Не закрыто':visible.some(ch=>ch.provisional)?'Предварительно':''));
  root.append(cards);
  if(interim.ozonApi?.month===pnl.month){
   const a=interim.ozonApi;
@@ -363,9 +372,9 @@ export function renderExecutivePnl(root,pnl,sourceNotes={},interim={}){
   const revenue={ozon:a.salesKopecks+a.returnsKopecks,wb:wb?.grossRetailKopecks,yandex:ya?.revenueKopecks};
   if(wb?.status==='report_retail_amounts_matched'&&ya?.month===pnl.month&&
      Object.values(revenue).every(v=>Number.isSafeInteger(v)&&v>=0)&&
-     Number.isSafeInteger(interim.ozonApiOverheadKopecks)){
+     Number.isSafeInteger(interim.ozonApiOverheadKopecks??pnl.sharedExpenseTotalKopecks)){
     try{
-      const estimate=allocateEntityTotal({totalKopecks:interim.ozonApiOverheadKopecks,amounts:revenue,eligibleChannels:['ozon','wb','yandex'],source:'November provisional mixed sales basis'});
+      const estimate=allocateEntityTotal({totalKopecks:interim.ozonApiOverheadKopecks??pnl.sharedExpenseTotalKopecks,amounts:revenue,eligibleChannels:['ozon','wb','yandex'],source:'November provisional mixed sales basis'});
       const share=estimate.allocations?.ozon;
       if(Number.isSafeInteger(share)){
         for(const [label,value] of [['Предварительная доля общих расходов',-share],['Расчётная прибыль Ozon',a.afterEstimatedTaxBeforeAllocationKopecks-share]]){
@@ -605,8 +614,8 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
       if(!response.ok)throw Error('source_unavailable');
       const data=await response.json();
       const api=data.apiContribution;
-      if(month==='2026-11'&&api?.month===month&&api.source==='OZON_SELLER_API'&&
-        api.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&api.coveredDays===30&&
+      if(month>='2026-11'&&api?.month===month&&api.source==='OZON_SELLER_API'&&
+        api.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&api.periodClosed===true&&api.expectedDays===new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate()&&api.coveredDays===api.expectedDays&&
         api.mismatchedOperations===0&&api.missingSkus?.length===0&&api.soldSkuCount===api.matchedSkuCount&&
         api.finalProfitVerified===false&&api.returnRecoveryPolicy==='owner_approved_conservative_2026-12-01'&&
         [api.netKopecks,api.knownSoldCostKopecks,api.salesKopecks,api.returnsKopecks,
@@ -648,6 +657,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
        signal:AbortSignal.timeout(16000)});
       if(!response.ok)throw Error('wb_month_settlement_unavailable');
       const raw=await response.json();
+      if(raw.month===month&&raw.apiContribution?.finalProfitVerified===false&&raw.apiContribution?.status==='provisional'&&raw.apiContribution?.missingArticles?.length===0&&Number.isSafeInteger(raw.apiContribution.contributionKopecks))interim.wbApi={...raw.apiContribution,month};
       interim.wbFullPeriod=raw.month===month&&raw.reportPeriodCovered===true&&raw.settlementReconciled===true;
       const wb=validateDashboardWbMonth(raw,month);
       interim.wb=wb;
