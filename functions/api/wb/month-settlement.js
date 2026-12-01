@@ -149,6 +149,9 @@ export function createWbMonthSettlement({now=Date.now}={}){
     const rows=sales.results,prices=history.results;
     if(!Array.isArray(rows)||rows.length>10000||!Array.isArray(prices))throw Error('wb_cost_source');
     const explicit={
+      // Owner confirmed these five remaining November unit costs.
+      'wb1pxgp2r2':26000,'wb2qelemum':26000,'wb60xfy0xa':26000,
+      'ковры гранта, черный':110000,'пороги приора с бортами, черный':20000,
       'веста коричневая с задним подлокотником':420000,
       'веста с сотами 4 с задним подлокотником':420000,
       'веста черная с задним подлокотником':420000,
@@ -166,7 +169,7 @@ export function createWbMonthSettlement({now=Date.now}={}){
       sold+=row.sold;returned+=row.returned;if(!row.sold)continue;
       const current=prices.filter(p=>p.vendor_code===row.vendor_code&&p.status==='confirmed'&&p.valid_from<=row.date_from&&(p.valid_to===null||p.valid_to>=row.date_to));
       const old=prices.filter(p=>p.vendor_code===row.vendor_code&&p.status==='confirmed'&&p.valid_from==='2026-10-01'&&p.valid_to==='2026-10-31');
-      const cost=current.length===1?current[0].cost_kopecks:current.length===0&&old.length===1?old[0].cost_kopecks:current.length===0&&old.length===0?explicit[row.vendor_code]:null;
+      const cost=current.length===1?current[0].cost_kopecks:current.length===0&&old.length===1?old[0].cost_kopecks:current.length===0&&old.length===0&&Object.hasOwn(explicit,row.vendor_code)?explicit[row.vendor_code]:null;
       if(!Number.isSafeInteger(cost)||cost<=0){missing.set(row.vendor_code,(missing.get(row.vendor_code)||0)+row.sold);continue;}
       known+=row.sold*cost;matchedUnits+=row.sold;
       lines.push({vendorCode:row.vendor_code,reportId:row.report_id,soldUnits:row.sold,unitCostKopecks:cost,source:current.length?'dated_confirmed':old.length?'october_reference':'owner_model_reference'});
