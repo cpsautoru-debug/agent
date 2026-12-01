@@ -29,7 +29,8 @@ export function createWbAdsHandler({fetcher=fetch,now=Date.now}={}){
  url.searchParams.set('from',month+'-01');url.searchParams.set('to',end);
  const res=await fetcher(url.toString(),{headers:{Authorization:token,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!res.ok)return json(503,{code:[401,403].includes(res.status)?'wb_ads_scope_required':res.status===429?'wb_ads_rate_limited':'wb_ads_upstream_unavailable'});
- const data=summarizeWbAdSpend(month,await res.json());
+ let rows;try{rows=await res.json();}catch{return json(503,{code:'wb_ads_invalid_rows',reason:'invalid_json'});}
+ let data;try{data=summarizeWbAdSpend(month,rows);}catch{return json(503,{code:'wb_ads_invalid_rows',reason:'unexpected_spending_schema'});}
  return json(200,{code:'wb_ads_expense',month,source:'WB_PROMOTION_SPENDING_HISTORY',readOnly:true,changedRecords:0,...data,attributedSalesVerified:false,reconciledToFinance:false});
  }catch{return json(503,{code:'wb_ads_source_unavailable'});}
  };
