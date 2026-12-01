@@ -1209,11 +1209,18 @@ try {
   }
 
   async prepareOctoberBackfill(jobId, maxDatesPerRun = 1) {
+    return this.prepareFinanceBackfill(jobId,maxDatesPerRun);
+  }
+
+  async prepareFinanceBackfill(jobId, maxDatesPerRun = 1) {
+    const november = typeof jobId === 'string' && /^ozon-nov-2026-[a-z0-9-]{1,32}$/.test(jobId);
+    const start = november ? '2026-11-01' : OCTOBER_BACKFILL_START;
+    const end = november ? '2026-11-30' : OCTOBER_BACKFILL_END;
     const db = this.env.OZON_FINANCE_DB;
     if (!db) return { status: "unavailable", errorCode: "database_unavailable" };
     if (
       typeof jobId !== "string" ||
-      !/^ozon-oct-2026-[a-z0-9-]{1,32}$/.test(jobId) ||
+      !/^ozon-(oct|nov)-2026-[a-z0-9-]{1,32}$/.test(jobId) ||
       !Number.isInteger(maxDatesPerRun) ||
       maxDatesPerRun < 1 ||
       maxDatesPerRun > 3
@@ -1230,9 +1237,9 @@ try {
       ON CONFLICT(job_id) DO NOTHING
     `).bind(
       jobId,
-      OCTOBER_BACKFILL_START,
-      OCTOBER_BACKFILL_END,
-      OCTOBER_BACKFILL_START,
+      start,
+      end,
+      start,
       maxDatesPerRun
     ).run();
 
@@ -1244,8 +1251,8 @@ try {
     `).bind(jobId).first();
     if (
       !job ||
-      job.period_start !== OCTOBER_BACKFILL_START ||
-      job.period_end !== OCTOBER_BACKFILL_END ||
+      job.period_start !== start ||
+      job.period_end !== end ||
       Number(job.max_dates_per_run) !== maxDatesPerRun
     ) {
       return { status: "rejected", errorCode: "backfill_job_conflict" };
@@ -1260,11 +1267,14 @@ try {
   }
 
   async runBackfillBatch(jobId) {
+    const november = typeof jobId === 'string' && /^ozon-nov-2026-[a-z0-9-]{1,32}$/.test(jobId);
+    const start = november ? '2026-11-01' : OCTOBER_BACKFILL_START;
+    const end = november ? '2026-11-30' : OCTOBER_BACKFILL_END;
     const db = this.env.OZON_FINANCE_DB;
     if (!db) return { status: "unavailable", errorCode: "database_unavailable" };
     if (
       typeof jobId !== "string" ||
-      !/^ozon-oct-2026-[a-z0-9-]{1,32}$/.test(jobId)
+      !/^ozon-(oct|nov)-2026-[a-z0-9-]{1,32}$/.test(jobId)
     ) {
       return { status: "rejected", errorCode: "invalid_backfill_job" };
     }
@@ -1292,8 +1302,8 @@ try {
     `).bind(
       lockToken,
       jobId,
-      OCTOBER_BACKFILL_START,
-      OCTOBER_BACKFILL_END
+      start,
+      end
     ).first();
 
     if (!job) {
@@ -1328,8 +1338,9 @@ try {
     const completedSet = new Set(
       (completedRows.results || []).map(row => row.sync_date)
     );
-    const pendingDates = dates.filter(date => !completedSet.has(date));
+    const pendingDates = november ? dates : dates.filter(date => !completedSet.has(date));
 
+    const finishedFloor = new Date().toISOString();
     let result;
     try {
       result = pendingDates.length
@@ -1356,11 +1367,13 @@ try {
     const stateByDate = new Map(
       (stateResult.results || []).map(row => [row.sync_date, row])
     );
+    // November must be freshly fetched, not advanced by a stale completed state.
+    const refreshed = november ? new Set((await db.prepare(`SELECT sync_date FROM ozon_api_sync_state WHERE source=? AND sync_date BETWEEN ? AND ? AND status='complete' AND page_complete=1 AND last_started_at >= ?`).bind(SOURCE,dates[0],dates[dates.length-1],finishedFloor).all()).results.map(row=>row.sync_date)) : null;
     let nextDate = job.next_date;
     let completedDates = 0;
     for (const date of dates) {
       const state = stateByDate.get(date);
-      if (state?.status !== "complete" || state.page_complete !== 1) break;
+      if (state?.status !== "complete" || state.page_complete !== 1 || (november && !refreshed.has(date))) break;
       completedDates++;
       nextDate = addCalendarDays(date);
     }
