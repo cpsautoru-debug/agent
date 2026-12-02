@@ -1,0 +1,18 @@
+name: Stage 7 home evidence
+on:
+  push:
+    branches: [fix/stage7-home-acceptance]
+  pull_request:
+    branches: [feature/marketplace-agents-staging]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check web/office/office-home.mjs
+      - run: node --test tests/finance/office-home-evidence.test.mjs tests/finance/consolidated-pnl.test.mjs
