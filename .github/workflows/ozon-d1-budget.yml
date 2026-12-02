@@ -1,5 +1,7 @@
 name: Ozon D1 budget checks
 on:
+  push:
+    branches: [fix/ozon-d1-scheduled-budget]
   pull_request:
     branches: [feature/marketplace-agents-staging]
 permissions:
