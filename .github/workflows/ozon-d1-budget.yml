@@ -1,0 +1,16 @@
+name: Ozon D1 budget checks
+on:
+  pull_request:
+    branches: [feature/marketplace-agents-staging]
+permissions:
+  contents: read
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check functions/api/ozon/finance-sync.js && node --check workers/ozon-finance-sync.js
+      - run: node --test tests/finance/ozon-d1-budget.test.mjs tests/finance/consolidated-pnl.test.mjs
