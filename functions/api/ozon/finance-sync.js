@@ -422,15 +422,16 @@ function prepared(db, sql, values) {
   return db.prepare(sql).bind(...values);
 }
 
-async function batch(db, statements) {
+async function batch(db, statements, observe = () => {}) {
   for (
     let offset = 0;
     offset < statements.length;
     offset += MAX_D1_BATCH_SIZE
   ) {
-    await db.batch(
+    const results = await db.batch(
       statements.slice(offset, offset + MAX_D1_BATCH_SIZE)
     );
+    for (const result of results || []) observe(result);
   }
 }
 
@@ -554,7 +555,7 @@ function dateFromSqlite(value) {
   return Number.isNaN(timestamp) ? null : timestamp;
 }
 
-async function persistenceStatements(db, accruals) {
+async function persistenceStatements(db, accruals, observe = () => {}) {
   const statements = [];
   const byId = new Map();
 
@@ -575,6 +576,8 @@ async function persistenceStatements(db, accruals) {
       ORDER BY accrual_id, sku, type_id
     `).bind(...ids).all();
 
+    observe(existing);
+    observe(components);
     for (const row of existing.results || []) {
       byId.set(row.accrual_id, row);
     }
@@ -674,7 +677,8 @@ export async function syncOzonFinance(
     minRequestIntervalMs = MIN_REQUEST_INTERVAL_MS,
     maxPagesPerDay = DEFAULT_MAX_PAGES_PER_DAY,
     lockToken: requestedLockToken,
-    runAlreadyCreated = false
+    runAlreadyCreated = false,
+    scheduledBudget = false
   } = {}
 ) {
   const db = env?.OZON_FINANCE_DB;
@@ -699,6 +703,20 @@ export async function syncOzonFinance(
     throw new FinanceSyncError("invalid_page_limit");
   }
 
+  // Scheduled runs only: soft page-boundary budget, not an account-wide quota.
+  const maxScheduledPages = 6;
+  const maxScheduledRowsRead = 100000;
+  let observedRowsRead = 0, metadataMissing = false, skippedReconciledDates = 0;
+  const observe = result => {
+    if (!scheduledBudget) return;
+    const n = result?.meta?.rows_read;
+    if (!Number.isSafeInteger(n) || n < 0) metadataMissing = true;
+    else observedRowsRead += n;
+  };
+  const budgetError = () => !scheduledBudget ? null :
+    metadataMissing ? "d1_read_metadata_missing" :
+    observedRowsRead >= maxScheduledRowsRead ? "d1_read_budget_reached" :
+    counters.pages >= maxScheduledPages ? "scheduled_page_budget_reached" : null;
   const runId = requestedRunId || crypto.randomUUID();
   if (typeof runId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -915,7 +933,7 @@ export async function syncOzonFinance(
             updated_at = CURRENT_TIMESTAMP
         `, [type.id, type.name, type.description]));
 
-        await batch(db, statements);
+        await batch(db, statements, observe);
         counters.typesSynced = true;
       } catch (error) {
         counters.errorCode = safeErrorCode(error);
@@ -934,12 +952,21 @@ export async function syncOzonFinance(
 
       for (const date of dates) {
         if (stopAfterDate) break;
+        if (budgetError()) { counters.errorCode ||= budgetError(); break; }
 
         const previousState = await db.prepare(`
-          SELECT status, last_id, page_count, record_count, updated_at
+          SELECT status, last_id, page_count, record_count, updated_at, page_complete, reconciled
           FROM ozon_api_sync_state
           WHERE sync_date = ? AND source = ?
         `).bind(date, SOURCE).first();
+        // Always refresh the newest date. Older dates can be skipped only if reconciled.
+        if (scheduledBudget && date !== dates[dates.length - 1] &&
+            previousState?.status === "complete" && previousState.page_complete === 1 &&
+            previousState.reconciled === 1) {
+          skippedReconciledDates++;
+          counters.completedDates++;
+          continue;
+        }
         const previousUpdatedAt = dateFromSqlite(previousState?.updated_at);
         const canResume = Boolean(
           previousState?.last_id &&
@@ -994,6 +1021,7 @@ export async function syncOzonFinance(
 
         try {
           while (pagesThisRun < maxPagesPerDay) {
+            if (budgetError()) throw new FinanceSyncError(budgetError());
             const page = normalizeAccrualPage(
               await requestJson(
                 "/v1/finance/accrual/by-day",
@@ -1004,9 +1032,10 @@ export async function syncOzonFinance(
 
             const statements = await persistenceStatements(
               db,
-              page.accruals
+              page.accruals,
+              observe
             );
-            await batch(db, statements);
+            await batch(db, statements, observe);
 
             pages++;
             pagesThisRun++;
@@ -1123,7 +1152,8 @@ export async function syncOzonFinance(
             code === "ozon_request_timeout" ||
             code === "ozon_network_error" ||
             code.startsWith("ozon_http_") ||
-            code === "sync_internal_error"
+            code === "sync_internal_error" ||
+            ["d1_read_metadata_missing", "d1_read_budget_reached", "scheduled_page_budget_reached"].includes(code)
           ) {
             stopAfterDate = true;
           }
@@ -1160,7 +1190,8 @@ export async function syncOzonFinance(
       recordCount: counters.records,
       retryCount: counters.retries,
       typesSynced: counters.typesSynced,
-      errorCode: counters.errorCode
+      errorCode: counters.errorCode,
+      ...(scheduledBudget ? { observedRowsRead, metadataMissing, skippedReconciledDates, readBudget: maxScheduledRowsRead, pageBudget: maxScheduledPages } : {})
     };
   } finally {
     if (ownsLock) {
