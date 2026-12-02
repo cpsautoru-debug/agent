@@ -31,7 +31,9 @@ export async function yandexRequest(env,path,{method='GET',body}={}){
  if(!response.ok){
   if(response.status===401||response.status===403)throw Error('yandex_access_denied');
   if(response.status===420||response.status===429)throw Error('yandex_rate_limited');
-  throw Error('yandex_upstream_failed');
+  const error=Error('yandex_upstream_failed');
+  error.upstreamStatus=response.status;
+  throw error;
  }
  const data=await response.json();
  if(data.status==='ERROR'||data.status!=='OK'&&path.includes('/reports/'))
