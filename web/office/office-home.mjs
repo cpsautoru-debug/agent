@@ -30,6 +30,38 @@ if(typeof document!=='undefined'){
   }
   window.addEventListener('ms:production-inventory-ready',event=>{const n=document.getElementById('officeHomeInventory'),d=event.detail;if(n)n.textContent=d&&Number.isSafeInteger(d.lowMeterRows)?d.lowMeterRows+' строк меньше 40 м · '+(d.complete?'обход завершён':'выборка неполная'):'Требуется проверка остатков'});
   const applyStockFilter=()=>{if(location.hash==='#warehouse/low'){const select=document.getElementById('msInventoryCategory');if(select){select.value='low';select.dispatchEvent(new Event('change',{bubbles:true}))}}};window.addEventListener('hashchange',applyStockFilter);applyStockFilter();
+
+  // Daily actions: read-only projection of existing source snapshots.
+  const daily=home.querySelector('.office-action-grid');
+  if(daily?.parentElement&&daily.previousElementSibling){
+   daily.previousElementSibling.textContent='Требует внимания сегодня';
+   const panel=daily.parentElement;
+   const list=daily;
+   const note=document.createElement('p');note.textContent='Приоритеты — рекомендации; ответственные — предлагаемые роли. Неполная выборка не подтверждает отсутствие проблем.';
+   panel.append(note);
+   let orders=document.getElementById('persistentOrdersTable')?.officeOrdersSnapshot||null,inventory=null,financial=document.getElementById('businessPnl')?.officePnlSnapshot||null;
+   function dailyRender(){
+    const entries=orders?.data?.orders;
+    const active=Array.isArray(entries)?entries.filter(o=>['active','review'].includes(o.queue_bucket)):null;
+    const review=active?.filter(o=>o.queue_bucket==='review').length;
+    const checks=new Map((orders?.data?.fulfillment||[]).map(c=>[c.orderKey,c]));
+    const sewing=active?.filter(o=>o.items?.length&&checks.get(o.order_key)?.lines?.length===o.items.length&&checks.get(o.order_key).lines.some(l=>l.status==='sewing_required')).length;
+    const low=Number.isSafeInteger(inventory?.lowMeterRows)&&inventory.lowMeterRows>=0?inventory.lowMeterRows:null;
+    const pnl=financial?.pnl;
+    const rows=[
+     [review>0?1:2,'Заказы: проверить очередь',active===null?'Очередь не загружена':active.length+' активных/на уточнении; '+review+' на уточнении; '+sewing+' с признаком потребности в пошиве. '+(orders?.data?.coverageDiagnostics?.complete===true?'Охват подтверждён':'Охват не доказан'),'Ольга','#orders'],
+     [2,'Производство: проверить сроки','Общий источник сроков не подтверждён; число просрочек неизвестно. Проверить задания вручную.','Старшая швея','#production'],
+     [low>0?1:2,'Материалы: проверить дефицит',low===null?'Остатки не загружены':low+' строк менее 40 м; '+(inventory.complete===true?'обход завершён':'выборка неполная')+'. Отрицательные остатки проверить отдельно.','Илья','#warehouse/low'],
+     [pnl?.verified===true?3:2,'Финансы: проверить сверку',pnl?.verified===true?'Выбранный период подтверждён; проверить текущие обязательства.':pnl?'Финальная сверка не завершена; не считать прибыль подтверждённой.':'Финансовые источники не загружены.','Руководитель / Ольга','#finance']
+    ];
+    list.replaceChildren(...rows.sort((a,b)=>a[0]-b[0]).map(([priority,title,detail,owner,href])=>{const a=document.createElement('a');a.href=href;for(const [tag,value] of [['small','Приоритет '+priority+' · '+owner],['strong',title],['span',detail]]){const el=document.createElement(tag);el.textContent=value;a.append(el)}return a}));
+   }
+   document.addEventListener('office:orders-rendered',e=>{orders=e.detail;dailyRender()});
+   window.addEventListener('ms:production-inventory-ready',e=>{inventory=e.detail;dailyRender()});
+   document.addEventListener('office:pnl-rendered',e=>{financial=e.detail;dailyRender()});
+   document.getElementById('ceoMonth')?.addEventListener('change',()=>{financial=null;dailyRender()});
+   dailyRender();
+  }
   const snapshot=document.getElementById('businessPnl')?.officePnlSnapshot;render(snapshot?.pnl||null,snapshot?.management);document.addEventListener('office:pnl-rendered',e=>render(e.detail.pnl,e.detail.management));
   document.getElementById('ceoMonth')?.addEventListener('change',()=>render(null));
  }
