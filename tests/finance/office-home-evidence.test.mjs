@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {assessHomeEvidence,homeFinance} from '../../web/office/office-home.mjs';
+const complete={orders:{data:{orders:[],coverageDiagnostics:{complete:true}}},inventory:{lowMeterRows:0,complete:true},financial:{pnl:{verified:true,finalProfitKopecks:0}}};
+test('missing sources never become verified zeros',()=>{const x=assessHomeEvidence();assert.equal(x.review,null);assert.equal(x.low,null);assert.equal(x.orderComplete,false);assert.equal(x.stockComplete,false);assert.equal(x.financeComplete,false);assert.equal(x.warnings.length,4)});
+test('known review and material deficit remain actionable with incomplete coverage',()=>{const x=assessHomeEvidence({orders:{data:{orders:[{queue_bucket:'review'},{queue_bucket:'active'}]}},inventory:{lowMeterRows:2,complete:false}});assert.equal(x.review,1);assert.equal(x.low,2);assert.deepEqual(x.warnings.filter(w=>w.level==='action').map(w=>w.href),['#orders','#warehouse/low']);assert.equal(x.orderComplete,false);assert.equal(x.stockComplete,false)});
+test('confirmed zero is different from unknown and deadlines remain unknown',()=>{const x=assessHomeEvidence(complete);assert.equal(x.review,0);assert.equal(x.low,0);assert.equal(x.orderComplete,true);assert.equal(x.stockComplete,true);assert.equal(x.financeComplete,true);assert.deepEqual(x.warnings.map(w=>w.href),['#production'])});
+test('verified flag without amount cannot certify profit',()=>{assert.equal(assessHomeEvidence({financial:{pnl:{verified:true}}}).financeComplete,false);assert.equal(homeFinance({verified:true}).profit,null)});
+test('unverified profit cannot become closed-period profit',()=>{assert.equal(homeFinance({verified:false,finalProfitKopecks:123}).profit,null);assert.equal(homeFinance({verified:true,finalProfitKopecks:123}).profit,123)});
+test('invalid warehouse count cannot certify coverage',()=>{for(const lowMeterRows of [-1,null,1.5])assert.equal(assessHomeEvidence({inventory:{complete:true,lowMeterRows}}).stockComplete,false)});
