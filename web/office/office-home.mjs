@@ -44,7 +44,7 @@ if(typeof document!=='undefined'){
     card('Общие расходы',money(pnl?.sharedExpenseTotalKopecks),pnl?.sharedExpensesComplete===true?'Подтверждено':'Известные расходы · полнота не подтверждена','#finance'),
     card('Налог',money(management?.taxKopecks),management?.taxHint||'Ожидаем данные','#finance'));
    document.getElementById('officeHomeChannels').replaceChildren(...['ozon','wb','yandex'].map(id=>card(names[id],money(x.channels.find(c=>c.id===id)?.amount),'После известных прямых затрат',links[id])));
-   document.getElementById('officeHomeReconciliation').textContent=confirmed?'Период закрыт':pnl?'Финальная сверка не завершена':'Ожидаем источники';
+   const reconciliation=document.getElementById('officeHomeReconciliation');if(reconciliation)reconciliation.textContent=confirmed?'Период закрыт':pnl?'Финальная сверка не завершена':'Ожидаем источники';
   }
   window.addEventListener('ms:production-inventory-ready',event=>{const n=document.getElementById('officeHomeInventory'),d=event.detail;if(n)n.textContent=d&&Number.isSafeInteger(d.lowMeterRows)?d.lowMeterRows+' строк меньше 40 м · '+(d.complete?'обход завершён':'выборка неполная'):'Требуется проверка остатков'});
   const applyStockFilter=()=>{if(location.hash==='#warehouse/low'){const select=document.getElementById('msInventoryCategory');if(select){select.value='low';select.dispatchEvent(new Event('change',{bubbles:true}))}}};window.addEventListener('hashchange',applyStockFilter);applyStockFilter();
@@ -75,14 +75,14 @@ if(typeof document!=='undefined'){
     const review=active?.filter(o=>o.queue_bucket==='review').length;
     const checks=new Map((orders?.data?.fulfillment||[]).map(c=>[c.orderKey,c]));
     const sewing=active?.filter(o=>o.items?.length&&checks.get(o.order_key)?.lines?.length===o.items.length&&checks.get(o.order_key).lines.some(l=>l.status==='sewing_required')).length;
-    const sewingKnown=active!==null&&active.every(o=>o.items?.length&&checks.get(o.order_key)?.lines?.length===o.items.length);
+    const sewingKnown=status.orderComplete&&active!==null&&active.every(o=>o.items?.length&&checks.get(o.order_key)?.lines?.length===o.items.length);
     const low=Number.isSafeInteger(inventory?.lowMeterRows)&&inventory.lowMeterRows>=0?inventory.lowMeterRows:null;
     const pnl=financial?.pnl;
     const rows=[
      [review>0?1:2,'Заказы: проверить очередь',active===null?'Очередь не загружена':active.length+' активных/на уточнении; '+review+' на уточнении; '+(sewingKnown?sewing+' с признаком потребности в пошиве. ':'Потребность в пошиве подтверждена не для всех заказов. ')+(orders?.data?.coverageDiagnostics?.complete===true?'Охват подтверждён':'Охват не доказан'),'Ольга','#orders'],
      [2,'Производство: проверить сроки','Общий источник сроков не подтверждён; число просрочек неизвестно. Проверить задания вручную.','Старшая швея','#production'],
      [low>0?1:2,'Материалы: проверить дефицит',low===null?'Остатки не загружены':low+' строк менее 40 м; '+(inventory.complete===true?'обход завершён':'выборка неполная')+'. Отрицательные остатки проверить отдельно.','Илья','#warehouse/low'],
-     [pnl?.verified===true?3:2,'Финансы: проверить сверку',pnl?.verified===true?'Выбранный период подтверждён; проверить текущие обязательства.':pnl?'Финальная сверка не завершена; не считать прибыль подтверждённой.':'Финансовые источники не загружены.','Руководитель / Ольга','#finance']
+     [status.financeComplete?3:2,'Финансы: проверить сверку',status.financeComplete?'Выбранный период подтверждён; проверить текущие обязательства.':pnl?'Финальная сверка не завершена; не считать прибыль подтверждённой.':'Финансовые источники не загружены.','Руководитель / Ольга','#finance']
     ];
     list.replaceChildren(...rows.sort((a,b)=>a[0]-b[0]).map(([priority,title,detail,owner,href])=>{const a=document.createElement('a');a.href=href;for(const [tag,value] of [['small','Приоритет '+priority+' · '+owner],['strong',title],['span',detail]]){const el=document.createElement(tag);el.textContent=value;a.append(el)}return a}));
    }
