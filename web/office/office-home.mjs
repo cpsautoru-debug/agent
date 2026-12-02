@@ -2,6 +2,24 @@
 export function homeFinance(pnl){
  return {month:pnl?.month||null,profit:pnl?.verified===true&&Number.isSafeInteger(pnl.finalProfitKopecks)?pnl.finalProfitKopecks:null,channels:(pnl?.channels||[]).map(c=>({id:c.id,amount:Number.isSafeInteger(c.profitKopecks)?c.profitKopecks:null})),missing:(pnl?.channels||[]).filter(c=>c.status==='unknown').length};
 }
+// Read-only assessment: incomplete evidence must never become a confirmed zero.
+export function assessHomeEvidence({orders,inventory,financial}={}){
+ const entries=orders?.data?.orders;
+ const orderComplete=Array.isArray(entries)&&orders?.data?.coverageDiagnostics?.complete===true;
+ const review=Array.isArray(entries)?entries.filter(o=>o.queue_bucket==='review').length:null;
+ const low=Number.isSafeInteger(inventory?.lowMeterRows)&&inventory.lowMeterRows>=0?inventory.lowMeterRows:null;
+ const stockComplete=low!==null&&inventory?.complete===true;
+ const pnl=financial?.pnl;
+ const financeComplete=pnl?.verified===true&&Number.isSafeInteger(pnl.finalProfitKopecks);
+ const warnings=[];
+ if(review>0)warnings.push({level:'action',title:'Заказы требуют уточнения',detail:review+' в загруженной очереди',href:'#orders'});
+ if(!orderComplete)warnings.push({level:'unknown',title:'Охват заказов не подтверждён',detail:'Отсутствие заказов или проблем не доказано',href:'#orders'});
+ if(low>0)warnings.push({level:'action',title:'Материалы ниже 40 м',detail:low+' строк в загруженной выборке',href:'#warehouse/low'});
+ if(!stockComplete)warnings.push({level:'unknown',title:'Остатки не подтверждены полностью',detail:'Проверить полноту обхода складов',href:'#warehouse'});
+ warnings.push({level:'unknown',title:'Сроки производства не подтверждены',detail:'Число просрочек неизвестно',href:'#production'});
+ if(!financeComplete)warnings.push({level:'unknown',title:'Чистая прибыль не подтверждена',detail:'Не использовать предварительный результат как закрытый период',href:'#finance'});
+ return {review,low,orderComplete,stockComplete,financeComplete,warnings};
+}
 if(typeof document!=='undefined'){
  const home=document.getElementById('officeHome'),finance=document.querySelector('[data-section="finance"]'),board=document.getElementById('ceoBoard');
  if(home&&finance&&board){
@@ -40,16 +58,28 @@ if(typeof document!=='undefined'){
    const note=document.createElement('p');note.textContent='Приоритеты — рекомендации; ответственные — предлагаемые роли. Неполная выборка не подтверждает отсутствие проблем.';
    panel.append(note);
    let orders=document.getElementById('persistentOrdersTable')?.officeOrdersSnapshot||null,inventory=null,financial=document.getElementById('businessPnl')?.officePnlSnapshot||null;
+   const alerts=document.createElement('section');alerts.className='office-panel';
+   const alertsTitle=document.createElement('h2');alertsTitle.textContent='Критические ситуации и ограничения данных';
+   const alertsList=document.createElement('div');alertsList.className='office-action-grid';
+   const evidence=document.createElement('p');alerts.append(alertsTitle,alertsList,evidence);panel.append(alerts);
    function dailyRender(){
+    const status=assessHomeEvidence({orders,inventory,financial});
+    alertsList.replaceChildren(...status.warnings.map(w=>{
+     const a=document.createElement('a');a.href=w.href;
+     const title=document.createElement('strong');title.textContent=(w.level==='action'?'Требует действия: ':'Не подтверждено: ')+w.title;
+     const detail=document.createElement('small');detail.textContent=w.detail;a.append(title,detail);return a;
+    }));
+    evidence.textContent='Достоверность: заказы — '+(status.orderComplete?'охват подтверждён':'не подтверждён')+'; склад — '+(status.stockComplete?'обход подтверждён':'не подтверждён')+'; финансы — '+(status.financeComplete?'период подтверждён':'не подтверждён')+'; сроки производства — неизвестны.';
     const entries=orders?.data?.orders;
     const active=Array.isArray(entries)?entries.filter(o=>['active','review'].includes(o.queue_bucket)):null;
     const review=active?.filter(o=>o.queue_bucket==='review').length;
     const checks=new Map((orders?.data?.fulfillment||[]).map(c=>[c.orderKey,c]));
     const sewing=active?.filter(o=>o.items?.length&&checks.get(o.order_key)?.lines?.length===o.items.length&&checks.get(o.order_key).lines.some(l=>l.status==='sewing_required')).length;
+    const sewingKnown=active!==null&&active.every(o=>o.items?.length&&checks.get(o.order_key)?.lines?.length===o.items.length);
     const low=Number.isSafeInteger(inventory?.lowMeterRows)&&inventory.lowMeterRows>=0?inventory.lowMeterRows:null;
     const pnl=financial?.pnl;
     const rows=[
-     [review>0?1:2,'Заказы: проверить очередь',active===null?'Очередь не загружена':active.length+' активных/на уточнении; '+review+' на уточнении; '+sewing+' с признаком потребности в пошиве. '+(orders?.data?.coverageDiagnostics?.complete===true?'Охват подтверждён':'Охват не доказан'),'Ольга','#orders'],
+     [review>0?1:2,'Заказы: проверить очередь',active===null?'Очередь не загружена':active.length+' активных/на уточнении; '+review+' на уточнении; '+(sewingKnown?sewing+' с признаком потребности в пошиве. ':'Потребность в пошиве подтверждена не для всех заказов. ')+(orders?.data?.coverageDiagnostics?.complete===true?'Охват подтверждён':'Охват не доказан'),'Ольга','#orders'],
      [2,'Производство: проверить сроки','Общий источник сроков не подтверждён; число просрочек неизвестно. Проверить задания вручную.','Старшая швея','#production'],
      [low>0?1:2,'Материалы: проверить дефицит',low===null?'Остатки не загружены':low+' строк менее 40 м; '+(inventory.complete===true?'обход завершён':'выборка неполная')+'. Отрицательные остатки проверить отдельно.','Илья','#warehouse/low'],
      [pnl?.verified===true?3:2,'Финансы: проверить сверку',pnl?.verified===true?'Выбранный период подтверждён; проверить текущие обязательства.':pnl?'Финальная сверка не завершена; не считать прибыль подтверждённой.':'Финансовые источники не загружены.','Руководитель / Ольга','#finance']
