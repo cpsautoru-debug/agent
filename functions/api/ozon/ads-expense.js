@@ -172,22 +172,24 @@ export function createOzonAdsExpenseHandler({fetcher=null,now=Date.now}={}){
       // Compare raw Performance columns with the owner-confirmed XLSX
       // advertising rows, never subtract either sum a second time.
       const month=url.searchParams.get('month');
-      let finance,financeSource,profit;
+      let finance=null,financeSource,profit;
+      let financeStatus='unavailable';
       try{
         const rpc=env.OZON_FINANCE_SYNC;
         if(!rpc||typeof rpc.getProfitData!=='function')
-          return respond(503,{code:'ozon_ads_canonical_finance_unavailable'});
+          throw Error('canonical_finance_unavailable');
         financeSource=await rpc.getProfitData(month);
         if(financeSource?.target!=='ce9dd331-929d-4c3e-9073-368de3346bc9')
-          return respond(503,{code:'ozon_ads_canonical_finance_unavailable'});
+          throw Error('canonical_finance_unavailable');
         profit=calculateProfit({month,api:financeSource.api,
           documents:financeSource.configuration?.month,
           costs:financeSource.configuration?.costs,
           expenses:financeSource.configuration?.expenses,
           tax:financeSource.configuration?.tax});
         finance=summarizeCanonicalOzonAdvertising(month,profit,financeSource.api);
+        financeStatus='available_unreconciled';
       }catch{
-        return respond(503,{code:'ozon_ads_canonical_finance_unavailable'});
+        finance=null;
       }
       // Require exact, non-derived column diagnostics when the Worker
       // provides them. Older Worker deployments may omit them.
@@ -220,7 +222,7 @@ export function createOzonAdsExpenseHandler({fetcher=null,now=Date.now}={}){
             other:x.invalidFormats.other},
           rawColumnSumKopecks:x.rawColumnSumKopecks,sourceReconciled:false
         })),
-        financeAudit:finance,
+        financeAudit:finance,financeStatus,performanceSourceAvailable:true,
         totalExpenseKopecks:null,
         monetaryTotalsVerified:false,reconciledToFinance:false,
         note:'Источник рекламы отвечает, но сумма не сверена с начислениями Ozon. Не вычитать из прибыли.'

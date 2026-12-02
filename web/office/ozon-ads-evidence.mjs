@@ -10,6 +10,11 @@ export function describeOzonAdsEvidence(data,month){
     throw Error('unverified_ads_source');
   // Current Pages finance endpoint reads the canonical Ozon Profit XLSX.
   // Do not reject it because the previous diagnostic used a legacy D1 shape.
+  if(data.performanceSourceAvailable===true&&data.financeStatus==='unavailable'&&data.financeAudit===null){
+    const money=data.columnAudit?.find(x=>x?.field==='moneySpent');
+    const valid=data.recordCount>0&&Number.isSafeInteger(money?.rawColumnSumKopecks)&&money.validRows===data.recordCount&&money.missingRows===0&&money.invalidRows===0&&money.sourceReconciled===false;
+    return 'Ozon Performance API ответил: '+data.recordCount+' строк за '+month+'. '+(valid?'Сумма поля moneySpent: '+(money.rawColumnSumKopecks/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽. ':'Сумма расходов не подтверждена. ')+'Финансовая сверка недоступна. Повторно вычитать рекламу из прибыли нельзя.';
+  }
   const canonical=data.financeAudit;
   if(canonical?.source==='CANONICAL_OZON_FINANCE_XLSX'){
     const valid=canonical.month===month&&
@@ -182,6 +187,9 @@ export function attachOzonAdsEvidence({documentRef=document,fetcher=fetch,locati
       const data=await res.json();
       if(!res.ok){
         const reasons={
+          owner_check_unavailable:'Проверка прав владельца недоступна. Рекламный запрос не выполнялся.',
+          office_configuration_unavailable:'Конфигурация авторизации недоступна.',
+          ozon_ads_canonical_finance_unavailable:'Финансовая сверка недоступна.',
           unauthorized:'Требуется войти в аккаунт владельца.',
           forbidden:'Нет доступа владельца.',
           ads_bridge_secret_missing:'Сервер Pages не получил ADS_READ_TOKEN. Проверьте Production и новый деплой.',
@@ -214,7 +222,7 @@ export function attachOzonAdsEvidence({documentRef=document,fetcher=fetch,locati
         };
         const reason=reasons[data?.code]||
           'Сверка Ozon Ads не выполнена. Источник данных недоступен.';
-        const safePhase=['request_setup','service_binding_fetch','upstream_response','upstream_json']
+        const safePhase=['request_setup','service_binding_fetch','service_binding_rpc','upstream_response','upstream_json']
           .includes(data?.phase)?data.phase:null;
         status.textContent=reason+(safePhase?' Этап: '+safePhase+'.':'');
         return;

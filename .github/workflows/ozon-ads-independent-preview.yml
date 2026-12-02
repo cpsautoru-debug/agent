@@ -1,0 +1,17 @@
+name: Ozon Ads independent preview
+on:
+  push:
+    branches: [fix/ozon-ads-independent-preview]
+  pull_request:
+    branches: [feature/marketplace-agents-staging]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-default-type=module --test tests/ozon/ads-independent-preview.test.mjs
