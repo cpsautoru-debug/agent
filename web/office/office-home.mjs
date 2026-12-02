@@ -33,19 +33,19 @@ if(typeof document!=='undefined'){
 
   // Daily actions: read-only projection of existing source snapshots.
   const daily=home.querySelector('.office-action-grid');
-  if(daily){
+  if(daily?.parentElement&&daily.previousElementSibling){
    daily.previousElementSibling.textContent='Требует внимания сегодня';
    const panel=daily.parentElement;
-   const list=document.createElement('div');list.className='office-action-grid';
+   const list=daily;
    const note=document.createElement('p');note.textContent='Приоритеты — рекомендации; ответственные — предлагаемые роли. Неполная выборка не подтверждает отсутствие проблем.';
-   daily.replaceWith(list);panel.append(note);
+   panel.append(note);
    let orders=document.getElementById('persistentOrdersTable')?.officeOrdersSnapshot||null,inventory=null,financial=document.getElementById('businessPnl')?.officePnlSnapshot||null;
    function dailyRender(){
     const entries=orders?.data?.orders;
     const active=Array.isArray(entries)?entries.filter(o=>['active','review'].includes(o.queue_bucket)):null;
     const review=active?.filter(o=>o.queue_bucket==='review').length;
     const checks=new Map((orders?.data?.fulfillment||[]).map(c=>[c.orderKey,c]));
-    const sewing=active?.filter(o=>checks.get(o.order_key)?.lines?.some(l=>l.status==='sewing_required')).length;
+    const sewing=active?.filter(o=>o.items?.length&&checks.get(o.order_key)?.lines?.length===o.items.length&&checks.get(o.order_key).lines.some(l=>l.status==='sewing_required')).length;
     const low=Number.isSafeInteger(inventory?.lowMeterRows)&&inventory.lowMeterRows>=0?inventory.lowMeterRows:null;
     const pnl=financial?.pnl;
     const rows=[
