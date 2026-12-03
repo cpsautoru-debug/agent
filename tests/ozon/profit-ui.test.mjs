@@ -91,7 +91,7 @@ test('month target change then root bubbling does not invalidate freshly started
 test('profit screen presents sales returns and Russian calculation reasons',async()=>{
  const data={...fixture,result:{...fixture.result,report:{salesKopecks:1234500,returnsKopecks:-10000,groups:[],sourceName:'Synthetic'},profit:{status:'incomplete',blockers:['report_missing','cost_missing','api_unverified_or_incomplete']},tax:{status:'preliminary',reason:'preliminary_AUSN_income_8_percent_estimate;ozon_allocation_missing'},warnings:['UNKNOWN service at row 7'],skuRows:[{sku:'SYNTHETIC',costStatus:'preliminary',reason:'cost_preliminary'}]}};
  const b=browser(async()=>response(data));b.enter();await settle();const cards=b.ids.profitCards.children;const card=label=>cards.find(c=>c.children[0].textContent===label);
- assert.equal(card('Начисления · продажи Ozon').children[1].textContent,'Требуется сверка');assert.equal(card('Начисления · возвраты').children[1].textContent,'Требуется сверка');assert.ok(card('Расчётная прибыль Ozon · до налога предприятия'));
+ assert.equal(card('Начисления · продажи Ozon').children[1].textContent,'Требуется сверка');assert.equal(card('Начисления · возвраты').children[1].textContent,'Требуется сверка');assert.equal(card('Управленческая прибыль Ozon · до налога').children[1].textContent,'Требуется сверка');
  assert.match(b.ids.profitStatus.textContent,/требуется сверка/);assert.match(b.ids.profitReasons.textContent,/налог ФНС учитывается однократно/);assert.match(b.ids.profitSkuRows.children[0].children[5].textContent,/Предварительно/);
 });
 test('without report known-cost card remains unknown instead of zero',async()=>{

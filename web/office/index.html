@@ -127,6 +127,7 @@
           <h2>Реклама Ozon · источник Performance API</h2>
           <button type="button" class="button light" id="profitOzonAdsApiRefresh">Проверить рекламный API за выбранный месяц</button>
           <p id="profitOzonAdsApiStatus" role="status">Рекламный API ещё не проверен. Суммы не считаются нулевыми.</p>
+          <button type="button" class="button light" id="ozonCampaignPreviewButton">Получить рекламные кампании</button><p id="ozonCampaignPreviewStatus" role="status">Список кампаний ещё не запрошен.</p><pre id="ozonCampaignPreviewRows" style="white-space:pre-wrap;max-height:24rem;overflow:auto"></pre>
           <p>Ответ проверяется на сервере с доступом владельца. До сверки операций и начислений денежные суммы не включаются в прибыль.</p>
         </article>
         <article class="profit-panel" aria-label="Проверка рекламы Ozon">
@@ -2551,6 +2552,7 @@
 <script src="profit.js?v=20261130-channel-profit" defer></script>
 <script type="module" src="ozon-management-metrics.mjs?v=20261124-pnl-ratios"></script>
 <script type="module" src="ozon-ads-evidence.mjs?v=20261123-ad-composition"></script>
+<script type="module" src="ozon-campaign-preview.mjs?v=1"></script>
 <script type="module" src="owner-allocation-status.mjs?v=20261125-tax-estimate-source"></script>
 <script type="module" src="income-evidence.mjs?v=20261123-wb-review-queue"></script>
 <script type="module" src="ozon-provisional-profit.mjs?v=20261124-fee-candidates"></script>
