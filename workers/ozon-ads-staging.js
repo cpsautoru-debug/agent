@@ -143,6 +143,30 @@ function expenseColumnAudit(rows,field){
     invalidFormats,rawColumnSumKopecks:total,sourceReconciled:false};
 }
 
+
+export async function readOzonCampaigns(month,env,fetcher=fetch){
+ if(!validMonth(month)||!dateWindow(month))return {status:400,body:{code:'invalid_closed_month'}};
+ if(!env?.OZON_PERFORMANCE_CLIENT_ID||!env?.OZON_PERFORMANCE_CLIENT_SECRET)return {status:503,body:{code:'ozon_credentials_missing'}};
+ try{
+  const token=await fetchJson(fetcher,HOST+'/api/client/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_id:env.OZON_PERFORMANCE_CLIENT_ID,client_secret:env.OZON_PERFORMANCE_CLIENT_SECRET,grant_type:'client_credentials'})});
+  if(!token.ok||typeof token.data?.access_token!=='string'||!token.data.access_token)return {status:503,body:{code:'ozon_campaign_token_unavailable'}};
+  const headers={authorization:'Bearer '+token.data.access_token,accept:'application/json'};
+  const {first,last}=dateWindow(month);
+  const list=await fetchJson(fetcher,HOST+'/api/client/campaign',{method:'GET',headers});
+  if(!list.ok||!Array.isArray(list.data?.list)||list.data.list.length>10000)return {status:503,body:{code:'ozon_campaign_list_unavailable'}};
+  const campaigns=list.data.list.map(c=>({id:typeof c.id==='string'&&/^\d+$/.test(c.id)?c.id:Number.isSafeInteger(c.id)&&c.id>0?String(c.id):null,title:typeof c.title==='string'?c.title.slice(0,500):null,state:typeof c.state==='string'?c.state.slice(0,100):null,advObjectType:typeof c.advObjectType==='string'?c.advObjectType.slice(0,100):null}));
+  if(campaigns.some(c=>!c.id)||new Set(campaigns.map(c=>c.id)).size!==campaigns.length)return {status:422,body:{code:'ozon_campaign_list_schema_unverified'}};
+  const u=new URL(HOST+'/api/client/statistics/campaign/product/json');
+  u.searchParams.set('dateFrom',first);u.searchParams.set('dateTo',last);
+  const stats=await fetchJson(fetcher,u.toString(),{method:'GET',headers}).catch(()=>({ok:false,status:503}));
+  const rows=stats.ok?(Array.isArray(stats.data)?stats.data:Array.isArray(stats.data?.rows)?stats.data.rows:Array.isArray(stats.data?.items)?stats.data.items:null):null;
+  const recognized=Array.isArray(rows)&&rows.length<=10000&&rows.every(x=>x&&typeof x==='object'&&!Array.isArray(x));
+  // Schema discovery only: do not infer monetary units or SKU attribution.
+  const fields=recognized?[...new Set(rows.slice(0,20).flatMap(Object.keys))].filter(x=>/^[a-zA-Z_][a-zA-Z0-9_]{0,80}$/.test(x)).slice(0,50):[];
+  return {status:200,body:{code:'ozon_campaign_preview',month,dateFrom:first,dateTo:last,readOnly:true,changedRecords:0,campaigns,coverageVerified:false,cpc:{status:recognized?'schema_preview':stats.ok?'schema_unrecognized':'unavailable',recordCount:recognized?rows.length:null,fieldNames:fields},skuTotalsVerified:false}};
+ }catch{return {status:503,body:{code:'ozon_campaign_network_or_schema_error'}}}
+}
+
 // Use one guarded implementation for both the public default entrypoint
 // and the named Pages Service Binding entrypoint. No anonymous/public
 // access to advertising evidence is added.
@@ -180,6 +204,12 @@ export class OzonAdsInternal extends WorkerEntrypoint {
 
   // Named entrypoints use RPC methods, not an HTTP fetch() subrequest.
   // Only the authenticated Pages owner backend knows the shared token.
+  async campaignPreview(month,sharedToken){
+    const env=this.env;
+    if(typeof env?.ADS_READ_TOKEN!=='string'||env.ADS_READ_TOKEN.length<32)return {status:503,body:{code:'private_access_not_configured'}};
+    if(typeof sharedToken!=='string'||sharedToken!==env.ADS_READ_TOKEN)return {status:401,body:{code:'unauthorized'}};
+    return readOzonCampaigns(month,env);
+  }
   async expensePreview(month,sharedToken){
     const env=this.env;
     if(typeof env?.ADS_READ_TOKEN!=='string'||env.ADS_READ_TOKEN.length<32)
