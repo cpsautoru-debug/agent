@@ -78,7 +78,7 @@ test('empty and unrecognized responses never imply zero spend',async()=>{
 });
 test('bad months rejected without external API traffic',async()=>{
   let calls=0;const fn=async()=>{calls++;throw Error('unexpected')};
-  for(const period of ['2026-13','2026-11','2026-10-01','2024-00']){
+  for(const period of ['2026-13',new Date().toISOString().slice(0,7),'2026-10-01','2024-00']){
     const x=await readOzonExpense(period,env,fn);
     assert.equal(x.status,400);
   }
