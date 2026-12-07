@@ -1,0 +1,18 @@
+{
+  "description": "Read-only session reminder; no external calls or automatic deployment.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/session.py\"",
+            "commandWindows": "powershell -NoProfile -Command \"python (Join-Path (git rev-parse --show-toplevel) '.codex/hooks/session.py')\"",
+            "timeout": 10,
+            "statusMessage": "Loading project guardrails"
+          }
+        ]
+      }
+    ]
+  }
+}

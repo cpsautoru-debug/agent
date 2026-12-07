@@ -1,0 +1,7 @@
+prefix_rule(pattern = ["git","push"], decision = "prompt", justification = "Review sensitive operation and confirm explicit owner authorization.")
+prefix_rule(pattern = ["gh","pr","merge"], decision = "prompt", justification = "Review sensitive operation and confirm explicit owner authorization.")
+prefix_rule(pattern = ["wrangler","deploy"], decision = "prompt", justification = "Review sensitive operation and confirm explicit owner authorization.")
+prefix_rule(pattern = ["npx","wrangler","deploy"], decision = "prompt", justification = "Review sensitive operation and confirm explicit owner authorization.")
+prefix_rule(pattern = ["npm","run","worker:deploy"], decision = "prompt", justification = "Review sensitive operation and confirm explicit owner authorization.")
+prefix_rule(pattern = ["git","reset","--hard"], decision = "prompt", justification = "Review sensitive operation and confirm explicit owner authorization.")
+prefix_rule(pattern = ["git","clean"], decision = "prompt", justification = "Review sensitive operation and confirm explicit owner authorization.")
