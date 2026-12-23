@@ -18,12 +18,19 @@ export function buildYandexPreliminaryContribution(sources,costAudit,realization
   const d=realizationReports?.[149082506]?.sheets?.find(s=>s.sheet==='delivered.json');
   const ledger=sheet?.marginOrderLedger,delivery=d?.deliveryOrderLedger;
   let amount=null;
-  if(verifiedSources&&Array.isArray(ledger)&&Array.isArray(delivery)&&ledger.length===sheet.rows&&delivery.length===d.rows&&sheet.duplicateOrderIds===0&&sheet.ordersWithIds===sheet.rows){
+  const gross=d?.sumFields?.deliveredPriceSumWithVatAndNoDiscounts;
+  const sadDeliveryScope=Number.isSafeInteger(d?.rows)&&d.rows>0&&
+   d.recognizedShopRows===d.rows&&Array.isArray(d.shops)&&
+   d.shops.length===1&&d.shops[0].partnerId===149082506&&d.shops[0].rows===d.rows;
+  if(verifiedSources&&sadDeliveryScope&&gross?.present===d.rows&&gross.invalid===0&&
+   Number.isSafeInteger(gross.totalKopecks)&&Array.isArray(ledger)&&Array.isArray(delivery)&&
+   ledger.length===sheet.rows&&delivery.length===d.rows&&sheet.duplicateOrderIds===0&&sheet.ordersWithIds===sheet.rows&&
+   delivery.every(x=>typeof x.orderId==='string'&&/^\d{1,20}$/.test(x.orderId))){
    const byId=new Map(ledger.map(x=>[String(x.orderId),x]));
    const ids=new Set(delivery.map(x=>String(x.orderId)));
    const matched=[...ids].map(id=>byId.get(id));
-   if(ids.size>0&&matched.every(x=>x&&Number.isSafeInteger(x.incomeKopecks)&&Number.isSafeInteger(x.grossKopecks))&&
-      matched.reduce((n,x)=>n+x.grossKopecks,0)===d.sumFields?.deliveredPriceSumWithVatAndNoDiscounts?.totalKopecks){
+   if(ids.size>0&&matched.every(x=>x&&x.partnerId===149082506&&Number.isSafeInteger(x.incomeKopecks)&&Number.isSafeInteger(x.grossKopecks))&&
+      matched.reduce((n,x)=>n+x.grossKopecks,0)===gross.totalKopecks){
     const sum=matched.reduce((n,x)=>n+x.incomeKopecks,0);
     if(Number.isSafeInteger(sum))amount=sum;
    }
