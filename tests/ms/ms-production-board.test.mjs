@@ -8,7 +8,7 @@ const tasks=Array.from({length:10},(_,i)=>({
   id:id(i),number:String(i+700).padStart(5,'0'),
   date:'2026-11-20 12:00:00.000',updated:'2026-11-20 12:30:00.000',
   plannedDate:i%2===0?'2026-11-19 10:00:00.000':null,
-  documentPosted:true
+  documentPosted:true,customerOrderLinks:{status:'none',count:0}
 }));
 const feed=(offset,total=744,items=tasks.slice(offset,offset+5))=>({
   code:'ms_production_feed_ok',
@@ -68,6 +68,7 @@ test('one click checks last ten documents in twelve sequential GETs with bounded
     scope:'LATEST_10_DOCUMENTS_NOT_ALL_ACTIVE_ORDERS'
   });
   assert.equal(result.items[0].remaining,2);
+  assert.deepEqual(result.items[0].customerOrderLinks,{status:'none',count:0});
   assert.equal(result.items[0].planDateStatus,'past');
   assert.equal(result.items[1].planDateStatus,'not_applicable');
   assert.equal(result.changedRecords,0);
@@ -155,6 +156,16 @@ test('two feed pages must share stable snapshot size and unique task IDs/numbers
   });
   assert.equal(other.reason,'ms_feed_unverified');
   assert.equal(other.requests,2);
+});
+test('feed requires explicit customer link evidence and never infers active work',()=>{
+  for(const customerOrderLinks of [undefined,{status:'none',count:1},{status:'linked',count:0},{status:'unverified',count:0}]){
+    const payload=feed(0);payload.records=[{...tasks[0],customerOrderLinks},...tasks.slice(1,5)];
+    assert.throws(()=>checkProductionFeed(payload,0),/ms_customer_order_links_unverified/);
+  }
+  for(const customerOrderLinks of [{status:'linked',count:1},{status:'unverified',count:null},{status:'none',count:0}]){
+    const payload=feed(0);payload.records=[{...tasks[0],customerOrderLinks},...tasks.slice(1,5)];
+    assert.equal(checkProductionFeed(payload,0).selection,'LATEST_5_BY_DOCUMENT_DATE_NOT_ACTIVE_TASKS');
+  }
 });
 test('feed validation rejects nonowner payloads, oversized pages and invalid IDs',()=>{
   assert.equal(MAX_TASKS,10);

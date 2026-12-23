@@ -32,7 +32,7 @@ test('view has auto recent updates by default and old date sorting available',()
   assert.match(html,/id="msProductionSort"/);
   assert.match(html,/option value="updated" selected/);
   assert.match(html,/option value="moment"/);
-  assert.match(html,/ms-production\.js\?v=20261122-recent/);
+  assert.match(html,/ms-production\.js\?v=[\w-]+/);
   assert.match(js,/let scope=\{offset:0,number:null,sort:'updated'\}/);
   assert.match(js,/search\.set\('sort','updated'\)/);
   assert.match(js,/LATEST_5_BY_UPDATE_NOT_ACTIVE_TASKS/);

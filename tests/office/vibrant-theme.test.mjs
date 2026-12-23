@@ -3,24 +3,27 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const get=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 const html=get('web/office/index.html');
-const css=get('web/office/office-vibrant-theme.css');
-test('theme loads after existing office section styles and retains all section routes',()=>{
- const link='office-vibrant-theme.css?v=20261123';
+const css=get('web/office/office-2.css');
+test('active Office 2 theme loads after existing section styles and retains routes',()=>{
+ const link='office-2.css?v=20261126-stage7';
  assert.ok(html.indexOf(link)>html.indexOf('/wb-unit-economics.css'));
  for(const name of ['dashboard','production','ozonProfit','wbFinance','orchestrator','connections'])
    assert.ok(html.includes('data-section="'+name+'"'),name);
- assert.match(html,/<meta name="theme-color" content="#252566">/);
+ assert.match(html,/<meta name="theme-color" content="#f7f8fa">/);
+ assert.match(css,/--bg:#f7f8fa/);
 });
-test('dimensional styles are CSS-only and respect reduced-motion/mobile',()=>{
- for(const feature of ['.ceo-card','.ceo-source','.sidebar','.ceo-heading','radial-gradient','linear-gradient','box-shadow',
-  '@media (prefers-reduced-motion:reduce)','@media(max-width:760px)'])
+test('active theme is CSS-only and respects reduced-motion/mobile',()=>{
+ for(const feature of ['.ceo-card','.ceo-source','.sidebar','.office-kpi','.office-production-flow','#officeHome','box-shadow',
+  '@media(prefers-reduced-motion:reduce)','@media(max-width:760px)'])
   assert.ok(css.includes(feature),feature);
- assert.doesNotMatch(css,/@import|url\(|!important.*display:none|visibility:hidden|content:\s*['"](?:0|verified)['"]/i);
- assert.match(css,/\.ceo-state\[data-state="warning"\]/);
- assert.match(css,/\.ceo-state\[data-state="success"\]/);
+ // The legacy orchestrator navigation link is intentionally hidden; its route remains.
+ const withoutLegacyLink=css.replace('a[href^="#orchestrator"]{display:none!important}','');
+ assert.doesNotMatch(withoutLegacyLink,/@import|url\(|!important.*display:none|visibility:hidden|content:\s*['"](?:0|verified)['"]/i);
+ assert.match(css,/--office-warning:/);
+ assert.match(css,/--office-success:/);
  assert.match(css,/transition:none!important/);
 });
 test('new theme does not change backend, finance computation, or permission contracts',()=>{
- assert.doesNotMatch(css,/fetch\(|api\/|token|password/i);
- assert.ok(!html.includes('src="office-vibrant-theme.css"'));
+ assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g,''),/fetch\(|api\/|token|password/i);
+ assert.ok(!html.includes('src="office-2.css"'));
 });

@@ -71,7 +71,8 @@ test('production board now refreshes automatically without manual task IDs',()=>
   assert.match(js,/window\.setInterval\(refreshIfNeeded,60\*1000\)/);
   assert.match(js,/refreshIfNeeded\(\)/);
   assert.match(js,/Date\.now\(\)-lastAttempt>=AUTO_INTERVAL_MS/);
-  assert.match(html,/При открытии раздела данные загружаются автоматически/);
+  assert.match(html,/Проверка недавно обновлённых заданий начнётся автоматически при открытии раздела/);
+  assert.match(html,/Полная текущая очередь цеха пока не подтверждена/);
   assert.match(html,/Обновить сейчас/);
   assert.match(html,/<details class="ms-manual-debug">/);
   assert.match(html,/ручная проверка заданий по номерам \(не обязательна\)/);
