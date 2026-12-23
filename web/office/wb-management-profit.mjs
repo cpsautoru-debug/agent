@@ -1,4 +1,4 @@
-import {validateDashboardWbMonth} from './wb-month-settlement-ui.mjs';
+import {validateDashboardWbMonth,validatePartialWbMonth} from './wb-month-settlement-ui.mjs';
 import {financeRateBps,displayRate,formatFinanceRub,
  previousMonth,comparativeFinance} from './channel-finance-metrics.mjs';
 function row(doc,label,value,kind='normal'){
@@ -36,7 +36,8 @@ export function attachWbFinancialPnl({documentRef=document,fetcher=fetch}={}){
    method:'GET',credentials:'same-origin',cache:'no-store',
    signal:AbortSignal.timeout(16000)});
   if(!res.ok)throw Error('wb_period_not_reconciled');
-  return wbMonthManagementMetrics(await res.json(),month);
+  const data=await res.json();
+  return data?.reportPeriodCovered===false?validatePartialWbMonth(data,month):wbMonthManagementMetrics(data,month);
  }
  async function load(){
   const id=++serial,month=monthInput.value;
@@ -47,6 +48,16 @@ export function attachWbFinancialPnl({documentRef=document,fetcher=fetch}={}){
    const result=await fetchMonth(month);
    if(id!==serial||monthInput.value!==month)return;
    const money=formatFinanceRub;
+   if(result.coverageComplete===false){
+    cards.append(row(documentRef,'К перечислению по сохранённым отчётам WB · неполный месяц',money(result.amountKopecks),'interim'));
+    cards.append(row(documentRef,'Основные отчёты · охват по дням',result.coveredDaysByType[1]+' / '+result.expectedDays,'separate'));
+    cards.append(row(documentRef,'Отчёты по выкупам · охват по дням',result.coveredDaysByType[2]+' / '+result.expectedDays,'separate'));
+    cards.append(row(documentRef,'Прибыль после себестоимости','Н/Д · полный месяц не подтверждён','pending'));
+    status.textContent='Сумма '+result.reports+' сохранённых отчётов, '+result.rows+' операций. Не банковская выплата, не выручка и не чистая прибыль. Неполное покрытие периода.';
+    before.textContent='Сравнение недоступно, пока не подтверждены два полных периода.';
+    button.disabled=false;button.textContent='Обновить отчёт WB';
+    return;
+   }
    const fields=[
     ['Продажи · сумма расчётов WB',result.breakdown[0][1]],
     ['Возвраты WB',result.breakdown[1][1]],
@@ -55,6 +66,7 @@ export function attachWbFinancialPnl({documentRef=document,fetcher=fetch}={}){
     ['Хранение',result.breakdown[3][1]],
     ['Удержания',result.breakdown[4][1]],
     ['Штрафы',result.breakdown[5][1]],
+    ['Приёмка',result.breakdown[6][1]],
     ['Всего удержаний WB',-result.breakdown.slice(2).reduce((n,x)=>n-x[1],0)],
     ['После удержаний WB · до себестоимости',result.amountKopecks]
    ];
@@ -111,6 +123,7 @@ export function attachWbFinancialPnl({documentRef=document,fetcher=fetch}={}){
     const prev=previousMonth(month);
     const old=await fetchMonth(prev);
     if(id!==serial||monthInput.value!==month)return;
+    if(old.coverageComplete===false)throw Error('wb_comparison_partial');
     const change=comparativeFinance(result.amountKopecks,old.amountKopecks);
     before.textContent='Сравнение с '+prev+' по показателю до себестоимости: '+
       money(old.amountKopecks)+' → '+money(result.amountKopecks)+

@@ -18,11 +18,11 @@ export function validateDashboardWbMonth(data,month){
    throw Error('wb_month_evidence_not_reconciled');
  const fields=['productPayoutKopecks','returnsKopecks','platformFeesKopecks',
   'deliveryKopecks','storageKopecks','deductionsKopecks',
-  'penaltyKopecks','afterWbChargesKopecks'];
+  'penaltyKopecks','acceptanceKopecks','afterWbChargesKopecks'];
  if(fields.some(k=>!safe(data[k]))||
    data.platformFeesKopecks!==
     data.deliveryKopecks+data.storageKopecks+
-    data.deductionsKopecks+data.penaltyKopecks||
+    data.deductionsKopecks+data.penaltyKopecks+data.acceptanceKopecks||
    data.afterWbChargesKopecks!==
     data.productPayoutKopecks-data.returnsKopecks-
     data.platformFeesKopecks)
@@ -69,6 +69,8 @@ export function validateDashboardWbMonth(data,month){
    c.verifiedNetProfit===false&&
    Number.isSafeInteger(c.grossManufacturingCostKopecks)&&
    Number.isSafeInteger(c.recoveredReturnCostKopecks)&&
+   c.costLines.reduce((n,x)=>n+x.soldUnits*x.unitCostKopecks,0)===c.grossManufacturingCostKopecks&&
+   c.costLines.reduce((n,x)=>n+x.resalableReturnedUnits*x.unitCostKopecks,0)===c.recoveredReturnCostKopecks&&
    Number.isSafeInteger(c.netManufacturingCostKopecks)&&
    Number.isSafeInteger(c.contributionKopecks)&&
    c.grossManufacturingCostKopecks-c.recoveredReturnCostKopecks===
@@ -99,7 +101,54 @@ export function validateDashboardWbMonth(data,month){
    ['Доставка WB',-data.deliveryKopecks],
    ['Хранение WB',-data.storageKopecks],
    ['Удержания WB',-data.deductionsKopecks],
-   ['Штрафы WB',-data.penaltyKopecks]
+   ['Штрафы WB',-data.penaltyKopecks],
+   ['Приёмка WB',-data.acceptanceKopecks]
   ],
   label:'После удержаний WB, но до себестоимости, внешней рекламы, общих расходов и налогов. НЕ ПРИБЫЛЬ.'};
+}
+
+// Expose only internally matched amounts for saved reports; never promote partial coverage.
+export function validatePartialWbMonth(data,month){
+ const expected=/^20\d{2}-(0[1-9]|1[0-2])$/.test(month||'')?
+   new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate():0;
+ const days=data?.coveredDaysByType;
+ const fields=['productPayoutKopecks','returnsKopecks','platformFeesKopecks','deliveryKopecks',
+  'storageKopecks','deductionsKopecks','penaltyKopecks','acceptanceKopecks','partialAfterWbChargesKopecks'];
+ if(!expected||data?.code!=='wb_month_settlement'||data.month!==month||
+  data.source!=='WB_FINANCE_API_D1'||data.readOnly!==true||data.changedRecords!==0||
+  data.reportPeriodCovered!==false||data.settlementReconciled!==false||data.profitVerified!==false||
+  data.afterWbChargesKopecks!==null||data.manufacturingCostKopecks!==null||data.contributionKopecks!==null||data.netProfitKopecks!==null||
+  data.expectedDays!==expected||!safe(data.reports)||data.reports<1||!safe(data.rows)||data.rows<1||
+  !days||![days[1],days[2]].every(n=>safe(n)&&n>=0&&n<=expected)||
+  days[1]+days[2]===0||(days[1]===expected&&days[2]===expected)||
+  fields.some(k=>!safe(data[k])))throw Error('wb_partial_evidence_invalid');
+ const fees=data.deliveryKopecks+data.storageKopecks+data.deductionsKopecks+data.penaltyKopecks+data.acceptanceKopecks;
+ const amount=data.productPayoutKopecks-data.returnsKopecks-fees;
+ if(!safe(fees)||!safe(amount)||fees!==data.platformFeesKopecks||amount!==data.partialAfterWbChargesKopecks)
+  throw Error('wb_partial_amount_mismatch');
+ return {month,coverageComplete:false,amountKopecks:amount,coveredDaysByType:{1:days[1],2:days[2]},
+  expectedDays:expected,reports:data.reports,rows:data.rows,profitKopecks:null};
+}
+
+// A provisional cost scenario may contribute only to a reconciled full period.
+// No carried-forward price is promoted to a verified net profit.
+export function validateWbApiContribution(data,month){
+ let settled;
+ try{settled=validateDashboardWbMonth(data,month)}catch{return null}
+ const a=data.apiContribution,lines=a?.costLines;
+ if(a?.source!=='WB_API_AND_OWNER_COST_REFERENCES'||a.status!=='provisional'||a.finalProfitVerified!==false||
+  !Array.isArray(a.missingArticles)||a.missingArticles.length!==0||
+  !safe(a.soldUnits)||a.soldUnits<=0||a.matchedUnits!==a.soldUnits||
+  !safe(a.returnedUnits)||a.returnedUnits<0||a.returnRecoveryKopecks!==0||
+  a.coveredDaysByType?.[1]!==data.expectedDays||a.coveredDaysByType?.[2]!==data.expectedDays||
+  !Array.isArray(lines)||!lines.length||
+  lines.some(x=>typeof x.vendorCode!=='string'||!x.vendorCode||typeof x.reportId!=='string'||!x.reportId||
+   !safe(x.soldUnits)||x.soldUnits<=0||!safe(x.unitCostKopecks)||x.unitCostKopecks<=0||
+   !['dated_confirmed','october_reference','owner_model_reference'].includes(x.source))||
+  new Set(lines.map(x=>JSON.stringify([x.vendorCode,x.reportId]))).size!==lines.length||
+  lines.reduce((n,x)=>n+x.soldUnits,0)!==a.soldUnits||
+  !safe(a.knownSoldCostKopecks)||a.knownSoldCostKopecks<=0||
+  lines.reduce((n,x)=>n+x.soldUnits*x.unitCostKopecks,0)!==a.knownSoldCostKopecks||
+  !safe(a.contributionKopecks)||settled.amountKopecks-a.knownSoldCostKopecks!==a.contributionKopecks)return null;
+ return {...a,month};
 }

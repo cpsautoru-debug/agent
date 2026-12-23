@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {validateDashboardWbMonth} from '../../web/office/wb-month-settlement-ui.mjs';
+import {validateDashboardWbMonth,validatePartialWbMonth,validateWbApiContribution} from '../../web/office/wb-month-settlement-ui.mjs';
 const x={code:'wb_month_settlement',month:'2026-10',
  source:'WB_FINANCE_API_D1',readOnly:true,changedRecords:0,
  reportPeriodCovered:true,settlementReconciled:true,profitVerified:false,
@@ -11,7 +11,7 @@ const x={code:'wb_month_settlement',month:'2026-10',
  productPayoutKopecks:90221081,returnsKopecks:4885753,
  platformFeesKopecks:16763764,deliveryKopecks:7324344,
  storageKopecks:106738,deductionsKopecks:7906700,
- penaltyKopecks:1425982,afterWbChargesKopecks:68571564};
+ penaltyKopecks:1425982,acceptanceKopecks:0,afterWbChargesKopecks:68571564};
 test('dashboard shows genuine WB interim amount but never treats it as profit',()=>{
  const s=validateDashboardWbMonth(x,'2026-10');
  assert.equal(s.amountKopecks,68571564);
@@ -35,8 +35,8 @@ test('reject false settled amounts, false profit or incomplete monthly coverage'
 test('CEO P&L module reads dedicated month endpoint and labels it as interim',()=>{
  const js=readFileSync(new URL('../../web/office/business-pnl.mjs',import.meta.url),'utf8');
  assert.match(js,/api\/wb\/month-settlement/);
- assert.match(js,/Расчёты после удержаний WB · до себестоимости/);
- assert.match(js,/Прибыль WB пока не рассчитана/);
+ assert.match(js,/После удержаний WB, ДО себестоимости/);
+ assert.match(js,/Выручка и прибыль WB не подставляются из других периодов/);
 });
 
 test('validated historical WB cost lines unlock exact 291492.64 contribution but not final net profit',()=>{
@@ -68,4 +68,41 @@ test('validated historical WB cost lines unlock exact 291492.64 contribution but
  const broken=structuredClone(c);
  broken.managementCost.costLines[0].unitCostKopecks++;
  assert.equal(validateDashboardWbMonth(broken,'2026-10').managementCost,null);
+});
+
+test('paid acceptance is included exactly once in a fully reconciled WB month',()=>{
+ const a={...x,acceptanceKopecks:10000,platformFeesKopecks:x.platformFeesKopecks+10000,afterWbChargesKopecks:x.afterWbChargesKopecks-10000};
+ const checked=validateDashboardWbMonth(a,'2026-10');
+ assert.equal(checked.amountKopecks,a.afterWbChargesKopecks);
+ assert.equal(checked.breakdown.reduce((n,[,v])=>n+v,0),a.afterWbChargesKopecks);
+ assert.ok(checked.breakdown.some(([,v])=>v===-10000));
+ assert.throws(()=>validateDashboardWbMonth({...a,acceptanceKopecks:undefined},'2026-10'));
+});
+test('partial WB reports expose their matched settlement, never a complete-month profit',()=>{
+ const a={...x,month:'2026-11',expectedDays:30,reportPeriodCovered:false,settlementReconciled:false,
+  coveredDaysByType:{1:30,2:29},afterWbChargesKopecks:null,partialAfterWbChargesKopecks:x.afterWbChargesKopecks};
+ const p=validatePartialWbMonth(a,'2026-11');
+ assert.equal(p.amountKopecks,x.afterWbChargesKopecks);
+ assert.equal(p.coverageComplete,false);assert.equal(p.profitKopecks,null);
+ assert.deepEqual(p.coveredDaysByType,{1:30,2:29});
+ assert.throws(()=>validateDashboardWbMonth(a,'2026-11'));
+ for(const b of [{...a,partialAfterWbChargesKopecks:1},{...a,coveredDaysByType:{1:30,2:30}},{...a,afterWbChargesKopecks:1},{...a,netProfitKopecks:1},{...a,month:'2026-12'},{...a,readOnly:false}])
+  assert.throws(()=>validatePartialWbMonth(b,'2026-11'));
+});
+
+test('provisional WB contribution cannot enter the monthly dashboard when coverage is partial or cost inconsistent',()=>{
+ const a={...x,month:'2026-11',expectedDays:30,coveredDaysByType:{1:30,2:30},
+  apiContribution:{status:'provisional',source:'WB_API_AND_OWNER_COST_REFERENCES',finalProfitVerified:false,coveredDaysByType:{1:30,2:30},
+   soldUnits:2,matchedUnits:2,returnedUnits:1,knownSoldCostKopecks:20000,missingArticles:[],returnRecoveryKopecks:0,
+   costLines:[{vendorCode:'sku-a',reportId:'1',soldUnits:2,unitCostKopecks:10000,source:'owner_model_reference'}],
+   contributionKopecks:x.afterWbChargesKopecks-20000}};
+ assert.equal(validateWbApiContribution(a,'2026-11').contributionKopecks,x.afterWbChargesKopecks-20000);
+ for(const raw of [
+  {...a,reportPeriodCovered:false,settlementReconciled:false,afterWbChargesKopecks:null},
+  {...a,apiContribution:{...a.apiContribution,coveredDaysByType:{1:30,2:29}}},
+  {...a,apiContribution:{...a.apiContribution,contributionKopecks:0}},
+  {...a,apiContribution:{...a.apiContribution,matchedUnits:1}},
+  {...a,apiContribution:{...a.apiContribution,missingArticles:[{vendorCode:'sku-b',quantity:1}]}},
+  {...a,apiContribution:{...a.apiContribution,costLines:[{...a.apiContribution.costLines[0],soldUnits:1}]}}
+ ])assert.equal(validateWbApiContribution(raw,'2026-11'),null);
 });

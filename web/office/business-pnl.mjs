@@ -1,6 +1,6 @@
 import {consolidateBusinessPnl,calculateMarketplaceManagementScenario} from './consolidated-pnl-core.mjs?v=20261125-accounted-scenario';
 import {summarizeOzonProvisionalProfit} from './ozon-provisional-profit.mjs';
-import {validateDashboardWbMonth} from './wb-month-settlement-ui.mjs';
+import {validateDashboardWbMonth,validateWbApiContribution} from './wb-month-settlement-ui.mjs';
 import {financeRateBps,displayRate} from './channel-finance-metrics.mjs';
 import {loadYandexDashboardEvidence,deriveYandexDashboardEvidence}
  from './yandex-dashboard-evidence.mjs';
@@ -661,9 +661,10 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
        signal:AbortSignal.timeout(16000)});
       if(!response.ok)throw Error('wb_month_settlement_unavailable');
       const raw=await response.json();
-      if(raw.month===month&&raw.apiContribution?.finalProfitVerified===false&&raw.apiContribution?.status==='provisional'&&raw.apiContribution?.missingArticles?.length===0&&Number.isSafeInteger(raw.apiContribution.contributionKopecks))interim.wbApi={...raw.apiContribution,month};
-      interim.wbFullPeriod=raw.month===month&&raw.reportPeriodCovered===true&&raw.settlementReconciled===true;
       const wb=validateDashboardWbMonth(raw,month);
+      interim.wbFullPeriod=true;
+      const provisional=validateWbApiContribution(raw,month);
+      if(provisional)interim.wbApi=provisional;
       interim.wb=wb;
       if(wb.managementCost?.status==='known_cost_result'){
        base.channels.wb={
@@ -674,7 +675,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
       const basis=wb.breakdown[0][1]+wb.breakdown[1][1];
       sourceNotes.wb=wb.managementCost?
        'Себестоимость: '+wb.managementCost.confirmedSkuCount+
-       ' артикулов; 6 подтверждённых возвратов. '+wb.reports+
+       ' артикулов; '+wb.managementCost.resalableReturnedUnits+' подтверждённых пригодных возвратов. '+wb.reports+
        ' отчётов, '+wb.rows+
        ' операций. До внешней рекламы, общих расходов и налога ИП.':
        'Не полностью сверена себестоимость: '+wb.confirmedCostArticles+
