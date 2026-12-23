@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {interpretYandexCostSnapshot,loadYandexCostSnapshot}
  from '../../web/office/yandex-snapshot-dashboard.mjs';
-const month='2026-10';
+const month='2026-09';
 const data=()=>({
  code:'yandex_month_evidence_available',readOnly:true,month,
  sourceKind:'owner_browser_audited_summary',
@@ -32,7 +32,7 @@ test('partial SKU coverage is explicit and cannot pretend to be net profit',()=>
 });
 test('stale, fake or another owner snapshot never displays monetary contribution',()=>{
  for(const d of [
-  {...data(),month:'2026-09'},
+  {...data(),month:'2026-08'},
   {...data(),code:'yandex_month_evidence_stale'},
   {...data(),readOnly:false},
   {...data(),evidence:{...data().evidence,ownerEntity:'ООО'}},
@@ -46,7 +46,8 @@ test('stale, fake or another owner snapshot never displays monetary contribution
 });
 test('reads owner API without writing; reports absence as unavailable',async()=>{
  const a=await loadYandexCostSnapshot(month,async(path,opts)=>{
-  assert.equal(path,'/api/yandex/evidence-snapshot?month=2026-10');
+  if(path==='/api/yandex/direct-cost-review?month=2026-09')return {ok:false};
+  assert.equal(path,'/api/yandex/evidence-snapshot?month=2026-09');
   assert.equal(opts.method,'GET');
   assert.equal(opts.credentials,'same-origin');
   return {ok:true,json:async()=>data()};
@@ -55,4 +56,19 @@ test('reads owner API without writing; reports absence as unavailable',async()=>
  const b=await loadYandexCostSnapshot(month,async()=>({ok:false}));
  assert.equal(b.status,'unavailable');
  assert.equal(b.netProfitKopecks,null);
+});
+
+test('current SAD-only months cannot reuse an older mixed-shop snapshot',async()=>{
+ const currentMonth='2026-11';
+ const old={...data(),month:currentMonth};
+ old.evidence.skus[0].partnerId=149106500;
+ assert.equal(interpretYandexCostSnapshot(currentMonth,old).status,'unavailable');
+ let paths=[];
+ const result=await loadYandexCostSnapshot(currentMonth,async(path)=>{paths.push(path);
+  if(path.includes('direct-cost-review'))return {ok:true,json:async()=>({code:'yandex_direct_cost_incomplete',month:currentMonth,status:'report_ids_incomplete',readOnly:true,netProfitKopecks:null})};
+  return {ok:true,json:async()=>old};
+ });
+ assert.deepEqual(paths,['/api/yandex/direct-cost-review?month=2026-11']);
+ assert.equal(result.status,'unavailable');
+ assert.equal(result.preliminaryContributionKopecks,null);
 });

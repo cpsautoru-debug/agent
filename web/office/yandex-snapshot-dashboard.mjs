@@ -6,7 +6,9 @@ export function interpretYandexCostSnapshot(month,data){
  const blocked=(reason)=>({status:'unavailable',reason,month,
   cogsKopecks:null,preliminaryContributionKopecks:null,
   missingCount:null,netProfitKopecks:null});
- if(!monthValid(month)||data?.code!=='yandex_month_evidence_available'||
+ // The historic snapshot format demands both store archives. It cannot
+ // establish SAD-only scope for current periods, even if SKU rows look valid.
+ if(!monthValid(month)||month>='2026-10'||data?.code!=='yandex_month_evidence_available'||
   data.readOnly!==true||data.month!==month||
   data.sourceKind!=='owner_browser_audited_summary'||
   data.evidence?.ownerEntity!=='ИП Жилина Ольга'||
@@ -127,6 +129,7 @@ export async function loadYandexCostSnapshot(month,fetcher=fetch){
    }
    // Read the historical snapshot only as a fallback. Never combine
    // totals from different revisions of the same period.
+   if(month>='2026-10')return unavailable;
    const response=await fetcher('/api/yandex/evidence-snapshot?month='+
     encodeURIComponent(month),options);
    if(!response.ok)return unavailable;
