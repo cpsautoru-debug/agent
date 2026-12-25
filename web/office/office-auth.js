@@ -10,7 +10,7 @@
   if (![root, label, login, logout, retry].every(Boolean)) return;
 
   const allowed = new Set([
-    'dashboard', 'overview', 'departments', 'agents', 'orchestrator', 'workflow', 'studio',
+    'dashboard', 'overview', 'departments', 'agents', 'orchestrator', 'workflow', 'studio', 'contentFactory',
     'production', 'connections', 'wbFinance', 'ozonFinance', 'ozonProfit'
   ]);
   const nextSection = () => {
