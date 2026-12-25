@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { authorized, makeTick } from '../../workers/content-factory/signed-tick.mjs';
+test('signed Cron accepts only a fresh valid POST and rejects replays in a slot',async()=>{
+ const keys=generateKeyPairSync('ed25519'),pub=keys.publicKey.export({type:'spki',format:'der'}).toString('base64'),ts=String(Math.floor(Date.now()/1000));
+ const signature=t=>sign(null,Buffer.from('AS63-CONTENT-TICK:v1:'+t),keys.privateKey).toString('base64');
+ const req=(sig=signature(ts),t=ts,path='/tick',method='POST')=>new Request('https://example.test'+path,{method,headers:{'X-AS63-Timestamp':t,'X-AS63-Signature':sig}});
+ const env={CONTENT_CRON_PUBLIC_KEY:pub};
+ assert.equal(await authorized(req(),env),true);
+ assert.equal(await authorized(req('A'.repeat(86)+'=='),env),false);
+ const old=String(Number(ts)-181);assert.equal(await authorized(req(signature(old),old),env),false);
+ assert.equal(await authorized(req(signature(ts),ts,'/other'),env),false);
+ assert.equal(await authorized(req(signature(ts),ts,'/tick','GET'),env),false);
+ assert.equal(await authorized(req(),{}),false);
+ let inv=0,claimed=false;
+ const db={prepare:()=>({bind:()=>({first:async()=>{if(claimed)return null;claimed=true;return{slot:1}},run:async()=>{}})})};
+ const handler=makeTick({runner:{scheduled:async()=>{inv++}}});
+ const full={...env,CONTENT_FACTORY_DB:db,CONTENT_PUBLISH_MODE:'test'};
+ assert.equal((await handler.fetch(req(),full,{})).status,204);
+ assert.equal((await handler.fetch(req(),full,{})).status,204);
+ assert.equal(inv,1);
+});
