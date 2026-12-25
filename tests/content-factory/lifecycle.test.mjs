@@ -7,9 +7,9 @@ import {makeStore} from '../../workers/content-factory/store.mjs';
 import {runDue, publishOne} from '../../workers/content-factory/publish.mjs';
 const now=Date.parse('2027-01-03T10:00:00Z');
 const input={id:'11111111-1111-4111-8111-111111111111',channel:'telegram',category:'installation',title:'ТЕСТ',text:'Вымышленный учебный материал',assetType:'text',asset:'',date:'2027-01-03T10:05:00.000Z',factsSource:'Вымышленная карточка'};
-function dbAdapter(){
+function dbAdapter({d1Style=false}={}){
  const db=new DatabaseSync(':memory:'); db.exec(readFileSync(new URL('../../migrations/content/001_content_factory.sql',import.meta.url),'utf8'));
- return {prepare(sql){let params=[];return {bind(...p){params=p;return this},async first(){return db.prepare(sql).get(...params)??null},async all(){return {results:db.prepare(sql).all(...params)}},async run(){return {meta:db.prepare(sql).run(...params)}}}},close(){db.close()}};
+ return {prepare(sql){let params=[];return {bind(...p){params=p;return this},async first(){return db.prepare(sql).get(...params)??null},async all(){return {results:db.prepare(sql).all(...params)}},async run(){const before=d1Style?db.prepare('SELECT total_changes() AS n').get().n:0;const meta=db.prepare(sql).run(...params);if(d1Style)meta.changes=db.prepare('SELECT total_changes() AS n').get().n-before;return {meta}}}},close(){db.close()}};
 }
 test('strict validation of dates, destinations and media with no arbitrary host',()=>{
  assert.equal(core.validateDraft(input).channel,'telegram');
@@ -76,4 +76,14 @@ test('same channel/media/date content cannot be queued twice by different IDs, t
  const id='33333333-3333-4333-8333-333333333333';
  await st.create(core.validateDraft({...input,id,text:'[Модель автомобиля, материал, дизайн]'}),now);
  await assert.rejects(st.schedule(id,1,{facts:true,rights:true},now));
+});
+
+test('Cloudflare D1 counts trigger writes; RETURNING confirms only the intended row',async()=>{
+ const db=dbAdapter({d1Style:true}),st=makeStore(db);
+ await st.create(input,now);await st.schedule(input.id,1,{facts:true,rights:true},now);
+ assert.equal(await st.claim(input.id,1,now+360000),true);
+ assert.equal(await st.claim(input.id,1,now+360000),false);
+ const result=await st.receipt(input.id,1,{id:'88',url:'https://t.me/autosklad63_tlt/88'},now+360001);
+ assert.equal(result.state,'published');assert.equal((await st.events(input.id)).length,4);
+ db.close();
 });
