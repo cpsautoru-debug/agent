@@ -5,7 +5,7 @@ const reply=(status)=>new Response(null,{status,headers:{'Cache-Control':'no-sto
 const b64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 export async function authorized(request,env,now=Date.now()){
  const u=new URL(request.url);
- if(request.method!=='POST'||u.pathname!=='/tick'||u.search||request.body||!env?.CONTENT_CRON_PUBLIC_KEY)return false;
+ if(request.method!=='POST'||u.pathname!=='/tick'||u.search||Number(request.headers.get('Content-Length')||0)!==0||!env?.CONTENT_CRON_PUBLIC_KEY)return false;
  const ts=request.headers.get('X-AS63-Timestamp')||'',sig=request.headers.get('X-AS63-Signature')||'';
  if(!/^\d{10}$/.test(ts)||!/^[A-Za-z0-9+/]{86}==$/.test(sig)||Math.abs(now/1000-Number(ts))>180)return false;
  try{const key=await crypto.subtle.importKey('spki',b64(env.CONTENT_CRON_PUBLIC_KEY),{name:'Ed25519'},false,['verify']);return await crypto.subtle.verify({name:'Ed25519'},key,b64(sig),new TextEncoder().encode('AS63-CONTENT-TICK:v1:'+ts))}catch{return false}
