@@ -23,7 +23,7 @@ export function templateFor(category){
 }
 const labels={draft:'Черновик',scheduled:'Запланировано',external_scheduled:'Запланировано вручную',publishing:'Отправляется',published:'Опубликовано',review_required:'Нужна сверка',cancelled:'Отменено'};
 const methods={telegram:'Telegram',vk:'ВКонтакте'};
-const errors={owner_session_required:'Войдите в онлайн-офис как владелец.',content_storage_unavailable:'Хранилище отдела ещё не подключено или недоступно. Данные не изменены.',conflict:'Запись уже изменилась. Обновите календарь.',checks_required:'Подтвердите факты и права на медиа.',template_incomplete:'Замените подсказки в квадратных скобках на реальные проверенные данные.',invalid_schedule:'Укажите будущую дату и время Самары.',invalid_media:'Проверьте формат медиа: фото/видео с autosklad63.ru для Telegram или ID вложения целевого сообщества VK.',invalid_receipt:'Укажите прямую ссылку на опубликованный пост нужного канала.',vk_group_unverified:'ID сообщества VK ещё не подтверждён.',invalid_text:'Проверьте длину и обязательные поля.',invalid_metrics:'Укажите хотя бы один показатель и источник.',invalid_id:'Не выбрана запись.'};
+const errors={owner_session_required:'Войдите в онлайн-офис как владелец.',content_storage_unavailable:'Хранилище отдела ещё не подключено или недоступно. Данные не изменены.',conflict:'Запись уже изменилась. Обновите календарь.',checks_required:'Подтвердите факты и права на медиа.',template_incomplete:'Замените подсказки в квадратных скобках на реальные проверенные данные.',invalid_schedule:'Укажите будущую дату и время Самары.',invalid_media:'Проверьте формат медиа: фото/видео с autosklad63.ru для Telegram или ID вложения целевого сообщества VK.',invalid_receipt:'Укажите прямую ссылку на опубликованный пост нужного канала.',vk_group_unverified:'ID сообщества VK ещё не подтверждён.',invalid_text:'Проверьте длину и обязательные поля.',invalid_metrics:'Укажите хотя бы один показатель и источник.',invalid_id:'Не выбрана запись.',invalid_topic:'Напишите тему без телефонов, адресов электронной почты и секретов (4–320 символов).',ai_disabled:'ИИ ещё не подключён. Черновик не изменён.',ai_daily_limit:'Дневной лимит ИИ исчерпан. Попробуйте завтра.',ai_invalid_output:'Ответ ИИ не прошёл проверку; черновик не изменён.',ai_unavailable:'ИИ временно недоступен. Повторить можно позже.'};
 const assetUrl=(type,asset)=>{try{const u=new URL(asset);if(u.protocol==='https:'&&u.hostname==='autosklad63.ru'&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&(type==='photo'&&/\.(jpg|jpeg|png|webp)$/i.test(u.pathname)||type==='video'&&/\.mp4$/i.test(u.pathname)))return u.href}catch{}return null};
 const receiptUrl=(p)=>{try{const u=new URL(p.external_url);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&((p.channel==='telegram'&&u.hostname==='t.me'&&/^\/autosklad63_tlt\/\d+$/.test(u.pathname))||(p.channel==='vk'&&['vk.com','vk.ru'].includes(u.hostname)&&/^\/wall-\d+_\d+$/.test(u.pathname))))return u.href}catch{}return null};
 if(typeof document!=='undefined'){
@@ -33,10 +33,10 @@ if(root){
  const message=t=>q('cfStatus').textContent=t;
  const node=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
  const button=(title,fn,cls='cf-secondary')=>{const b=node('button',title,cls);b.type='button';b.addEventListener('click',fn);return b};
- let posts=[],post=null,day=null,busy=false,loaded=false,seq=0,editMode=false,dirty=false,connection=null;
+ let posts=[],post=null,day=null,busy=false,loaded=false,seq=0,editMode=false,dirty=false,connection=null,aiEnabled=false,aiBusy=false,aiSeq=0;
  q('cfMonth').value=samaraInput(new Date().toISOString()).slice(0,7);
  async function api(body,query=''){
-  const r=await fetch('/api/content-factory/'+query,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','Accept':'application/json'}:{Accept:'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});
+  const r=await fetch('/api/content-factory/'+query,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json','Accept':'application/json'}:{Accept:'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(body?.action==='generate'?45000:15000)});
   let data;try{data=await r.json()}catch{throw Error(r.status===401?'owner_session_required':'content_storage_unavailable')}
   if(!r.ok)throw Error(data.code||'content_storage_unavailable');return data
  }
@@ -88,9 +88,9 @@ if(root){
   if(url){const e=node(type==='photo'?'img':'video');e.src=url;if(type==='photo'){e.alt='Фото поста';e.loading='lazy'}else{e.controls=true;e.preload='none'}media.append(e)}
   else if(type!=='text')media.append(node('small',asset?'Вложение требует проверки на платформе.':'Добавьте медиа.'))
  }
- function setDisabled(v){for(const e of form.querySelectorAll('input,textarea,select,button'))e.disabled=v;if(v)q('cfCopy').disabled=false}
+ function setDisabled(v){for(const e of form.querySelectorAll('input,textarea,select,button'))e.disabled=v;if(v)q('cfCopy').disabled=false;q('cfGenerate').disabled=v||!aiEnabled||aiBusy;}
  function fill(p){
-  post=p;dirty=false;editMode=!p||p.state==='draft';form.reset();
+  ++aiSeq;q('cfAiMedia').replaceChildren();post=p;dirty=false;editMode=!p||p.state==='draft';form.reset();
   field('channel').value=p?.channel||'telegram';field('category').value=p?.category||'covers';field('title').value=p?.title||'';
   field('text').value=p?.text||'';field('assetType').value=p?.asset_type||'text';field('asset').value=p?.asset||'';
   field('factsSource').value=p?.facts_source||'';field('scheduled').value=p?samaraInput(p.scheduled_at):samaraInput(new Date(Date.now()+86400000).toISOString()).slice(0,10)+'T19:00';
@@ -128,7 +128,7 @@ if(root){
   const ticket=++seq;
   try{
    const range=monthRange(q('cfMonth').value),data=await api(null,'?'+new URLSearchParams(range));
-   if(ticket!==seq)return;posts=data.posts||[];connection=data.connection;loaded=true;q('cfPrivate').hidden=false;
+   if(ticket!==seq)return;posts=data.posts||[];connection=data.connection;aiEnabled=data.aiEnabled===true;q('cfAiState').textContent=aiEnabled?'Введи тему, ИИ напишет готовый пост и подберёт фото. Не вводи личные данные.':'ИИ пока не подключён. Редактор работает вручную.';loaded=true;q('cfPrivate').hidden=false;
    renderConnections();renderCalendar();renderQueue();if(!keep)fill(null);message(posts.length>=data.limit?'Показаны первые 100 позиций месяца; уточните календарь.':'Календарь загружен. Отправленные посты не дублируются.');
   }catch(e){if(ticket!==seq)return;loaded=false;q('cfPrivate').hidden=true;posts=[];post=null;connection=null;q('cfQueue').replaceChildren();q('cfHistory').replaceChildren();form.reset();showError(e)}
  }
@@ -141,11 +141,27 @@ if(root){
  form.addEventListener('submit',e=>{e.preventDefault();if(!editMode)return;try{const draft={id:post?.id||crypto.randomUUID(),channel:field('channel').value,category:field('category').value,title:field('title').value,text:field('text').value,assetType:field('assetType').value,asset:field('assetType').value==='text'?'':field('asset').value.trim(),factsSource:field('factsSource').value,date:samaraIso(field('scheduled').value)};if(post)mutate({action:'edit',id:post.id,revision:post.revision,draft});else mutate({action:'create',draft})}catch(e){showError(e)}});
  function changed(){if(editMode&&post&&!dirty){dirty=true;renderActions()}updatePreview()}
  form.addEventListener('input',changed);form.addEventListener('change',changed);
+ q('cfGenerate').addEventListener('click',async()=>{
+ if(!editMode||!loaded||!aiEnabled||aiBusy||busy)return;
+ const topic=field('aiTopic').value.trim();if(topic.length<4)return showError(Error('invalid_topic'));
+ if(field('text').value.trim()||field('title').value.trim())return message('Чтобы не затереть работу, откройте новый бриф или очистите заголовок и текст.');
+ const ticket=++aiSeq;const channel=field('channel').value;aiBusy=true;q('cfGenerate').disabled=true;message('ИИ готовит материал…');
+ try{
+  const {draft}=await api({action:'generate',topic,category:field('category').value,channel});
+  if(ticket!==aiSeq||!editMode||!loaded||field('channel').value!==channel||field('aiTopic').value.trim()!==topic||field('title').value.trim()||field('text').value.trim())return message('Бриф изменился, результат не перезаписал ваши поля.');
+  field('title').value=draft.title;field('text').value=draft.text;field('category').value=draft.category;field('factsSource').value=draft.factsSource;
+  const area=q('cfAiMedia');area.replaceChildren();
+  function choose(m){if(field('channel').value==='telegram'){field('assetType').value='photo';field('asset').value=m.url;field('factsSource').value=m.source;changed()}else{field('factsSource').value=m.source;message('Фото подобрано. Для ВКонтакте сначала загрузите его в сообщество.');}}
+  for(const m of draft.media||[]){if(!assetUrl('photo',m.url))continue;const b=button(m.label,()=>choose(m),'cf-secondary cf-ai-photo');const image=node('img');image.src=m.url;image.alt=m.label;image.loading='lazy';b.prepend(image);area.append(b)}
+  if(draft.media?.length)choose(draft.media[0]);
+  changed();message('Готовый черновик ИИ. '+(channel==='vk'&&draft.media?.length?'Фото предложено, но ещё не загружено в ВК. ':draft.media?.length?'Фото подобрано из каталога. ':'Точного фото не найдено. ')+'Проверьте соответствие модели и факты перед публикацией. Осталось '+draft.remaining+' генераций сегодня.');
+ }catch(e){if(ticket===aiSeq)showError(e)}finally{aiBusy=false;q('cfGenerate').disabled=!editMode||!aiEnabled}
+ });
  q('cfTemplate').addEventListener('click',()=>{if(field('text').value.trim())return message('Текст уже заполнен. Шаблон можно вставить, очистив поле.');field('text').value=templateFor(field('category').value);changed();message('Это незаполненный шаблон, проверьте и замените факты перед согласованием.')});
  q('cfCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(field('text').value);message('Текст скопирован.')}catch{message('Выделите текст для копирования.')}});
  q('cfNew').addEventListener('click',()=>{fill(null);field('title').focus()});
  q('cfRefresh').addEventListener('click',()=>refresh());q('cfMonth').addEventListener('change',()=>{day=null;refresh(false)});q('cfChannelFilter').addEventListener('change',renderQueue);q('cfStateFilter').addEventListener('change',renderQueue);
- function onRoute(){if(location.hash.slice(1).split('/')[0]==='contentFactory'){refresh(false)}else{++seq;loaded=false}}
+ function onRoute(){if(location.hash.slice(1).split('/')[0]==='contentFactory'){refresh(false)}else{++seq;++aiSeq;loaded=false}}
  window.addEventListener('hashchange',onRoute);window.addEventListener('pageshow',e=>{if(e.persisted)onRoute()});onRoute();
 }
 }
