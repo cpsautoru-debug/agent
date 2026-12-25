@@ -1,0 +1,72 @@
+"""Local-only browser acceptance. Requires fixture server, Playwright, Chromium.
+All non-localhost traffic is blocked. No real account access or publications."""
+from playwright.sync_api import sync_playwright, expect
+import os, json
+from pathlib import Path
+origin='http://127.0.0.1:'+os.environ.get('TEST_PORT','18765')
+out=Path(os.environ.get('TEST_OUTPUT_DIR','/tmp/content-factory-smoke'));out.mkdir(parents=True,exist_ok=True)
+with sync_playwright() as pw:
+ browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or None,headless=True)
+ context=browser.new_context(viewport={'width':1280,'height':900})
+ blocked=[]; errors=[]; writes=[]
+ def route(r):
+  if r.request.url.startswith(origin+'/'):
+   if r.request.method not in ('GET','HEAD'):
+    assert '/api/content-factory/' in r.request.url, ('unexpected write',r.request.url)
+    writes.append(r.request.url)
+   r.continue_()
+  else:
+   blocked.append(r.request.url.split('?')[0]);r.abort()
+ context.route('**/*',route)
+ page=context.new_page()
+ page.on('pageerror',lambda e:errors.append(str(e)))
+ page.goto(origin+'/#contentFactory')
+ expect(page.locator('#cfPrivate')).to_be_visible(timeout=10000)
+ expect(page.get_by_role('heading',name='Контент-завод',exact=True)).to_be_visible()
+ page.locator('[name=title]').fill('Тестовый материал • макет')
+ page.locator('[name=text]').fill('Вымышленный текст для проверки очереди.')
+ page.locator('[name=factsSource]').fill('Только тестовая карточка')
+ page.get_by_role('button',name='Сохранить черновик').click()
+ expect(page.locator('#cfEditorMeta')).to_contain_text('Черновик · версия 1',timeout=10000)
+ page.locator('[name=text]').fill('Вымышленный текст после правки.')
+ expect(page.get_by_role('button',name='Поставить в очередь автоотправки')).to_have_count(0)
+ page.get_by_role('button',name='Сохранить черновик').click()
+ expect(page.locator('#cfEditorMeta')).to_contain_text('версия 2',timeout=10000)
+ page.get_by_role('button',name='Поставить в очередь автоотправки').click()
+ expect(page.locator('#cfStatus')).to_contain_text('Подтвердите факты')
+ page.locator('#cfPostActions input[type=checkbox]').nth(0).check()
+ page.locator('#cfPostActions input[type=checkbox]').nth(1).check()
+ page.get_by_role('button',name='Поставить в очередь автоотправки').click()
+ expect(page.locator('#cfEditorMeta')).to_contain_text('Запланировано · версия 2',timeout=10000)
+ page.reload()
+ expect(page.get_by_role('heading',name='Тестовый материал • макет')).to_be_visible(timeout=10000)
+ page.locator('#cfQueue').get_by_role('button',name='Открыть материал').first.click()
+ page.get_by_role('button',name='Редактировать с повторной проверкой').click()
+ page.locator('[name=title]').fill('Тестовый материал • версия 3')
+ page.get_by_role('button',name='Сохранить черновик').click()
+ expect(page.locator('#cfEditorMeta')).to_contain_text('Черновик · версия 3',timeout=10000)
+ page.locator('#cfPostActions input[type=checkbox]').nth(0).check()
+ page.locator('#cfPostActions input[type=checkbox]').nth(1).check()
+ page.get_by_role('button',name='Уже запланировано вручную').click()
+ expect(page.locator('#cfEditorMeta')).to_contain_text('Запланировано вручную',timeout=10000)
+ page.get_by_label('Ссылка на фактически опубликованный пост').fill('https://t.me/autosklad63_tlt/900000000000000000')
+ page.get_by_role('button',name='Подтвердить по ссылке').click()
+ expect(page.locator('#cfEditorMeta')).to_contain_text('Опубликовано',timeout=10000)
+ page.get_by_label('Охват',exact=True).fill('12')
+ page.get_by_label('Переходы',exact=True).fill('0')
+ page.get_by_label('Источник данных (ссылка или отчёт)').fill('Вымышленная тестовая сводка')
+ page.get_by_role('button',name='Записать подтверждённые показатели').click()
+ expect(page.locator('#cfStatus')).to_contain_text('Сохранено: Опубликовано',timeout=10000)
+ expect(page.locator('#cfKpis')).to_contain_text('Н/Д')
+ page.screenshot(path=str(out/'desktop.png'),full_page=True)
+ page.set_viewport_size({'width':390,'height':844})
+ page.goto(origin+'/#contentFactory');expect(page.locator('#cfPrivate')).to_be_visible(timeout=10000)
+ dims=page.evaluate('''()=>({doc:document.documentElement.scrollWidth,viewport:innerWidth,section:document.querySelector('[data-section="contentFactory"]').scrollWidth})''')
+ print('MOBILE',dims)
+ assert dims['doc']<=dims['viewport']+1, dims
+ page.screenshot(path=str(out/'mobile.png'),full_page=True)
+ page.goto(origin+'/#studio');expect(page.get_by_role('heading',name='Контент-студия',exact=True)).to_be_visible()
+ page.goto(origin+'/#finance');expect(page.locator('[data-section=finance]')).to_be_visible()
+ print(json.dumps({'result':'BROWSER_FLOW_OK','mutations':len(writes),'external_blocked':len(blocked),'page_errors':errors},ensure_ascii=False))
+ assert not errors, errors
+ browser.close()

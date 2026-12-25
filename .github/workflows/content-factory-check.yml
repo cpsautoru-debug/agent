@@ -1,0 +1,33 @@
+name: Content factory isolated checks
+on:
+  pull_request:
+    paths:
+      - 'web/office/content-factory.*'
+      - 'web/office/index.html'
+      - 'web/office/office-shell.mjs'
+      - 'web/office/office-auth.js'
+      - 'functions/api/auth/google/return.js'
+      - 'functions/api/content-factory/**'
+      - 'workers/content-factory/**'
+      - 'migrations/content/**'
+      - 'tests/content-factory/**'
+      - '.github/workflows/content-factory-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/content-factory/*.test.mjs tests/office/office-2.test.mjs tests/ozon/office-auth-flow.test.mjs tests/ozon/office-auth-ui.test.mjs
+      - name: Browser isolated acceptance
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          node tests/content-factory/local-server.mjs > /tmp/content-fixture.log 2>&1 &
+          for i in {1..20}; do if curl -fsS http://127.0.0.1:18765/ -o /dev/null; then break; fi; sleep 1; done
+          python tests/content-factory/browser-smoke.py

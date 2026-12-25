@@ -43,6 +43,7 @@
 <a href="#finance" data-page="finance"><span aria-hidden="true">◴</span>Финансы</a>
 <a href="#analytics" data-page="analytics"><span aria-hidden="true">▥</span>Аналитика магазина</a>
 <a href="#warehouse" data-page="warehouse"><span aria-hidden="true">▦</span>Склад</a>
+<a href="#contentFactory" data-page="contentFactory"><span aria-hidden="true">▣</span>Контент-завод</a>
 <a href="#agents" data-page="agents"><span aria-hidden="true">◎</span>Команда</a>
 </nav>
 
@@ -1562,6 +1563,54 @@
 
     </section>
 
+    <section class="page cf" data-section="contentFactory" hidden>
+      <div class="cf-hero">
+        <div><span class="cf-kicker">АВТОСКЛАД63 · МАРКЕТИНГ И SMM</span><h1>Контент-завод</h1>
+        <p>От идеи до публикации. Один календарь, проверенные материалы и результаты без выдуманных цифр.</p></div>
+        <a class="cf-secondary" href="#studio">Открыть дизайн-студию ↗</a>
+      </div>
+      <div class="cf-steps" aria-label="Рабочий процесс">
+        <span><b>01</b> Маркетолог<br><small>Тема, цель, бриф</small></span><span><b>02</b> Дизайнер<br><small>Фото и видео</small></span>
+        <span><b>03</b> Редактор<br><small>Факты и права</small></span><span><b>04</b> SMM<br><small>План и отправка</small></span><span><b>05</b> Аналитик<br><small>Охват и заявки</small></span>
+      </div>
+      <p id="cfStatus" class="cf-notice" role="status" aria-live="polite">Откройте раздел для загрузки.</p>
+      <div id="cfPrivate" hidden>
+        <div class="cf-channels" id="cfChannels"></div>
+        <div class="cf-toolbar">
+          <label>Месяц (Самара)<input type="month" id="cfMonth"></label>
+          <label>Канал<select id="cfChannelFilter"><option value="all">Все</option><option value="telegram">Telegram</option><option value="vk">ВКонтакте</option></select></label>
+          <label>Статус<select id="cfStateFilter"><option value="all">Все</option><option value="draft">Черновик</option><option value="scheduled">Запланировано</option><option value="external_scheduled">Вручную</option><option value="publishing">Отправляется</option><option value="published">Опубликовано</option><option value="review_required">Нужна сверка</option><option value="cancelled">Отменено</option></select></label>
+          <button type="button" class="cf-secondary" id="cfRefresh">Обновить</button>
+        </div>
+        <div class="cf-kpis" id="cfKpis"></div>
+        <div class="cf-layout">
+          <div class="cf-panel">
+            <div class="cf-panel-head"><div><h2>Календарь постов</h2><p>Время Самары · максимум 100 записей за месяц.</p></div><button class="cf-primary" type="button" id="cfNew">+ Новый бриф</button></div>
+            <div id="cfCalendar" class="cf-calendar"></div>
+            <div id="cfQueue"></div>
+          </div>
+          <div class="cf-panel" id="cfEditorPanel">
+            <div class="cf-panel-head"><div><h2 id="cfEditorTitle">Новый бриф</h2><p id="cfEditorMeta">Черновик не публикуется автоматически.</p></div></div>
+            <form id="cfForm">
+              <label>Канал<select name="channel" id="cfChannel"><option value="telegram">Telegram · АвтоСклад63</option><option value="vk">ВКонтакте · сообщество</option></select></label>
+              <label>Тема<select name="category" id="cfCategory"><option value="covers">Авточехлы</option><option value="mats">EVA</option><option value="materials">Материалы</option><option value="installation">Установка</option><option value="measurement">Замер</option><option value="process">Производство</option><option value="reviews">Отзывы</option><option value="other">Другое</option></select></label>
+              <label>Заголовок брифа<input name="title" required maxlength="100" placeholder="Например: Коврики для Granta"></label>
+              <label>Текст поста<textarea name="text" required maxlength="4096" rows="6" placeholder="Проверенные факты, польза, следующий шаг"></textarea></label>
+              <div class="cf-actions"><button id="cfTemplate" type="button" class="cf-secondary">Шаблон темы</button><button id="cfCopy" type="button" class="cf-secondary">Скопировать текст</button></div>
+              <label>Медиа<select name="assetType" id="cfAssetType"><option value="text">Только текст</option><option value="photo">Фото</option><option value="video">Видео</option></select></label>
+              <label id="cfAssetLabel" hidden>Ссылка или ID вложения<input name="asset" maxlength="500" placeholder="Публичный файл на autosklad63.ru или ID из сообщества"></label>
+              <p class="cf-hint" id="cfAssetHint">Текстовый пост. Для товара лучше показать реальное фото.</p>
+              <label>Источник фактов, цены, фото и прав<input name="factsSource" required maxlength="500" placeholder="Артикул, ссылка на карточку, папка или документ"></label>
+              <label>Дата и время Самара<input name="scheduled" type="datetime-local" required></label>
+              <button class="cf-primary" type="submit" id="cfSave">Сохранить черновик</button>
+            </form>
+            <div class="cf-preview" aria-label="Предпросмотр"><strong>Предпросмотр</strong><div id="cfPreviewMedia"></div><p id="cfPreviewText">Здесь будет текст.</p></div>
+            <div id="cfPostActions"></div><div id="cfHistory"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- КОНТЕНТ-СТУДИЯ -->
 
     <section class="page"
@@ -2505,6 +2554,7 @@
 </dialog>
 
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="content-factory.css?v=20261225">
 
 <script src="app.js?v=20261128-analytics" defer></script>
 <script type="module" src="ceo-dashboard.mjs?v=20261124-finance-closeout-evidence"></script>
@@ -2546,6 +2596,7 @@
 <script type="module" src="ms-warehouse-snapshot.mjs"></script>
 <script src="office-map.js" defer></script>
 <script src="studio.js" defer></script>
+<script type="module" src="content-factory.mjs?v=20261225"></script>
 <script src="ozon-finance.js" defer></script>
 <script type="module" src="ozon-sku-cost-evidence.mjs?v=20261122"></script>
 <script src="profit-cards-core.js?v=20261130-channel-profit" defer></script>

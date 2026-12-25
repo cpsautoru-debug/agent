@@ -1,0 +1,13 @@
+{
+  // Copy only after approval; replace the dedicated DB identifier.
+  "name": "autosklad63-content-factory-test",
+  "main": "workers/content-factory/scheduler.mjs",
+  "compatibility_date": "2026-12-25",
+  "workers_dev": false,
+  "observability": {"enabled":true,"traces":{"enabled":true}},
+  "d1_databases": [
+    {"binding":"CONTENT_FACTORY_DB","database_name":"autosklad63-content-factory-test","database_id":"REPLACE_WITH_DEDICATED_TEST_DB_ID"}
+  ],
+  "vars": {"CONTENT_PUBLISH_MODE":"test","CONTENT_TELEGRAM_ENABLED":"no","CONTENT_VK_ENABLED":"no","CONTENT_TELEGRAM_CHANNEL":"@autosklad63_tlt"},
+  "triggers":{"crons":["*/5 * * * *"]}
+}
