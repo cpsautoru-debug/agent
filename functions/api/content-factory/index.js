@@ -1,10 +1,11 @@
 import { onRequestGet as ownerSession } from '../auth/me.js';
 import { makeStore } from '../../../workers/content-factory/store.mjs';
 import { dateValue,validId } from '../../../workers/content-factory/core.mjs';
+import { generateDraft } from '../../../workers/content-factory/ai.mjs';
 const DEFAULT_ORIGIN='https://autosklad63-office-staging.pages.dev';
 const response=(status,data)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff'}});
 const error=(status,code)=>response(status,{code});
-const codes={invalid_text:400,invalid_draft:400,invalid_media:400,invalid_receipt:400,invalid_metrics:400,invalid_schedule:400,invalid_id:400,invalid_revision:400,checks_required:400,template_incomplete:400,not_found:404,conflict:409};
+const codes={invalid_text:400,invalid_draft:400,invalid_media:400,invalid_receipt:400,invalid_metrics:400,invalid_schedule:400,invalid_id:400,invalid_topic:400,ai_disabled:503,ai_daily_limit:429,ai_invalid_output:502,ai_unavailable:503,invalid_revision:400,checks_required:400,template_incomplete:400,not_found:404,conflict:409};
 async function readBody(req){
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('content-type')||''))return null;
  let bytes=0;const chunks=[];const reader=req.body?.getReader();if(!reader)return null;
@@ -36,11 +37,12 @@ export function createContentApi({authorize=realAuth,now=Date.now}={}){
     const state=await db.prepare("SELECT checked_at,mode,telegram_configured,telegram_enabled,vk_configured,vk_enabled,last_result FROM content_runtime_status WHERE singleton=1").first();
     const fresh=!!state&&Date.parse(state.checked_at)>=now()-15*60000&&Date.parse(state.checked_at)<=now()+60000;
     const flag=(k)=>({configured:fresh&&state[k+'_configured']===1,enabled:fresh&&state[k+'_enabled']===1});
-    return response(200,{posts,connection:{schedulerSeen:!!state,fresh,checkedAt:state?.checked_at??null,mode:fresh?state.mode:'unknown',channels:{telegram:flag('telegram'),vk:flag('vk')}},limit:100});
+    return response(200,{posts,connection:{schedulerSeen:!!state,fresh,checkedAt:state?.checked_at??null,mode:fresh?state.mode:'unknown',channels:{telegram:flag('telegram'),vk:flag('vk')}},limit:100,aiEnabled:env.CONTENT_AI_ENABLED==='yes'&&typeof env.CONTENT_AI?.run==='function'});
    }
    const b=await readBody(request);if(!b||Array.isArray(b)||typeof b!=='object')return error(400,'invalid_body');
    const t=now();let result;
    switch(b.action){
+    case 'generate':return response(200,{draft:await generateDraft({env,db,topic:b.topic,category:b.category,channel:b.channel,now:t})});
     case 'create':result=await store.create(b.draft,t);break;
     case 'edit':result=await store.edit(b.id,b.revision,b.draft,t);break;
     case 'schedule':result=await store.schedule(b.id,b.revision,b.checks,t);break;
