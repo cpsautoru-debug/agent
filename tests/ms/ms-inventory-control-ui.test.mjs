@@ -19,7 +19,7 @@ test('production office includes full warehouse overview, 40m and models before 
     'msInventoryUnverified','msInventoryStores'];
   for(const id of ids)assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   assert.ok(html.indexOf('id="msInventoryControl"')<html.indexOf('id="msCommandBoard"'));
-  assert.match(html,/script type="module" src="ms-inventory-control\.mjs"/);
+  assert.match(html,/script type="module" src="ms-inventory-control\.mjs(?:\?v=[\w-]+)?"/);
   assert.match(html,/строго меньше 40 м на каждом складе/);
   assert.match(html,/учётные остатки, не физическая инвентаризация/);
   assert.match(html,/Крой по моделям/);
@@ -34,7 +34,7 @@ test('automatic inventory overview calls owner-only existing API with bounded pa
   assert.match(js,/offset<=4990/);
   assert.match(js,/!isVisible\(\)/);
   assert.match(js,/document\.visibilityState==='visible'/);
-  assert.match(js,/location\.hash\.split\('\/'\)\[0\]==='#production'/);
+  assert.match(js,/\['#production','#warehouse'\]\.includes\(location\.hash\.split\('\/'\)\[0\]\)/);
   assert.match(js,/assortment_total_changed_restart_required/);
   assert.match(js,/Обход не завершён/);
   assert.match(js,/report_page_limit_reached/);

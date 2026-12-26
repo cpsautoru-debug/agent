@@ -49,6 +49,10 @@ function fixture({owner=true,costTable=true,rpcAvailable=true,
         costKopecks:420000,status:'confirmed',source:'Profit verified',
         leatherDeliveryIncluded:null}]
     }};
+    if(key==='month:2026-11')return{key,target:TARGET,version:3,value:{rows:[
+      {sku:'OZ-1',article:'веста №2',name:'Lada Vesta',amountKopecks:12345},
+      {sku:'OZ-unrelated',article:'other',name:'Other',amountKopecks:99999}
+    ]}};
     return{key,target:TARGET,version:2,value:{
       items:[{id:'rent',label:'Аренда',amountKopecks:5000000,
         validFrom:'2026-11-01',validTo:null,scope:'business',leatherDelivery:false}],
@@ -85,7 +89,9 @@ test('owner sees both real cost sources and Profit/expense versions without writ
   assert.equal(body.expenses.businessItems,1);
   assert.equal(body.canonicalSharedCatalogReady,false);
   assert.equal(body.netProfitKopecks,null);
-  assert.deepEqual(f.rpcCalls,['costs','expenses']);
+  assert.deepEqual(f.rpcCalls,['costs','expenses','month:2026-11']);
+  assert.deepEqual(body.ozonProfitCards,{status:'ready',items:[{sku:'OZ-1',name:'Lada Vesta',sellerArticle:'веста №2'}]});
+  assert.doesNotMatch(JSON.stringify(body.ozonProfitCards),/amountKopecks|OZ-unrelated/);
   assert.ok(f.calls.every(x=>x.startsWith('SELECT ')));
   assert.doesNotMatch(JSON.stringify(body),/owner@example.invalid|owner-test-secret/);
 });

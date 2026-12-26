@@ -12,7 +12,7 @@ test('Yandex post-fee income is the FIRST card amount, not No data',()=>{
  assert.equal(metric.showIncome,true);
  assert.equal(metric.primaryKopecks,61779235);
  assert.match(metric.meaning,/НЕ чистая прибыль/);
- assert.match(metric.note,/Оба магазина ИП Жилиной Ольги/);
+ assert.match(metric.note,/САД · ИП Жилина Ольга/);
  assert.match(metric.note,/79 заказов/);
 });
 test('verified Yandex SKU contribution becomes primary, income becomes detail',()=>{
@@ -72,7 +72,10 @@ test('actual business P&L uses the primary card metric once and no duplicated in
 test('financial dashboard labels WB intermediate separately and folds long detail',()=>{
  const html=readFileSync(new URL('../../web/office/index.html',import.meta.url),'utf8');
  const business=readFileSync(new URL('../../web/office/business-pnl.mjs',import.meta.url),'utf8');
- assert.match(html,/Финансы маркетплейсов · Ozon, WB, Яндекс/);
+ assert.match(html,/data-section="finance"[^>]*>/);
+ assert.match(html,/id="officeFinanceMetrics"/);
+ assert.match(html,/id="businessPnl"/);
+ assert.match(html,/В сводке только Ozon, Wildberries и Яндекс Маркет/);
  assert.match(business,/Удержания и детализация WB/);
  assert.match(business,/После удержаний WB, ДО себестоимости/);
  assert.match(business,/Результат после известных затрат/);

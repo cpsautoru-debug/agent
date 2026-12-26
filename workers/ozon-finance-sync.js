@@ -348,13 +348,22 @@ export default class OzonFinanceSyncWorker extends WorkerEntrypoint {
       '6170817093':469700,'6242594087':450000,'737368883':319900
     };
     const result=await db.prepare(`
+      WITH fee_totals AS (
+        SELECT c.accrual_id,SUM(c.amount_kopecks) AS fees
+        FROM ozon_api_accrual_components c
+        WHERE c.accrual_id IN (
+          SELECT accrual_id FROM ozon_api_accruals
+          WHERE period=? AND source='ozon_seller_api'
+        )
+        GROUP BY c.accrual_id
+      )
       SELECT a.accrual_id,a.operation_date,a.unit_number,a.total_kopecks,a.accrued_category,
-        e.products_json,
-        COALESCE((SELECT SUM(c.amount_kopecks) FROM ozon_api_accrual_components c
-          WHERE c.accrual_id=a.accrual_id),0) AS fees
-      FROM ozon_api_accruals a LEFT JOIN ozon_api_posting_product_evidence e USING(accrual_id)
+        e.products_json,COALESCE(f.fees,0) AS fees
+      FROM ozon_api_accruals a
+      LEFT JOIN ozon_api_posting_product_evidence e USING(accrual_id)
+      LEFT JOIN fee_totals f USING(accrual_id)
       WHERE a.period=? AND a.source='ozon_seller_api'
-    `).bind(month).all();
+    `).bind(month,month).all();
     const coverage=await db.prepare(`SELECT COUNT(*) AS days FROM ozon_api_sync_state
       WHERE source='ozon_seller_api' AND sync_date>=? AND sync_date<?
       AND status='complete' AND page_complete=1`).bind(start,end).first();

@@ -451,13 +451,18 @@ function accrual(id, amount, feeAmount = "0.00") {
     accrued_category: "POSTING",
     unit_number: `posting-${id}`,
     total_amount: { amount, currency: "RUB" },
-    item_fees: {
-      fees: [{
+    // POSTING fees follow the current posting.products[].delivery.services
+    // contract. ITEM fees belong to item_fees, a separate accrual category.
+    item_fees: null,
+    posting: {
+      products: [{
         sku: 5001,
-        fees: [{
-          type_id: 7,
-          accrued: { amount: feeAmount, currency: "RUB" }
-        }]
+        delivery: {
+          services: [{
+            type_id: 7,
+            accrued: { amount: feeAmount, currency: "RUB" }
+          }]
+        }
       }]
     }
   };

@@ -47,7 +47,7 @@ const wb={code:'wb_month_settlement',month:'2026-10',
  productPayoutKopecks:90221081,returnsKopecks:4885753,
  platformFeesKopecks:16763764,deliveryKopecks:7324344,
  storageKopecks:106738,deductionsKopecks:7906700,
- penaltyKopecks:1425982,afterWbChargesKopecks:68571564};
+ penaltyKopecks:1425982,acceptanceKopecks:0,afterWbChargesKopecks:68571564};
 test('WB detailed report preserves after-deduction amount and keeps profits null',()=>{
  const m=wbMonthManagementMetrics(wb,'2026-10');
  assert.equal(m.amountKopecks,68571564);

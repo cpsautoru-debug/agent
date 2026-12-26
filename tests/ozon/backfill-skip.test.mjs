@@ -12,11 +12,11 @@ assert.ok(methodPos >= 0 && start > methodPos && end > start);
 const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
 const execute = new AsyncFunction(
   "db", "SOURCE", "dates", "syncOzonFinance",
-  "MAX_BACKFILL_PAGES_PER_DAY", "safeErrorCode",
+  "MAX_BACKFILL_PAGES_PER_DAY", "safeErrorCode", "november",
   source.slice(start, end) + "\nreturn { pendingDates, result };"
 );
 
-async function simulate(dates, completedDates) {
+async function simulate(dates, completedDates, november = false) {
   const calls = [];
   const db = {
     prepare(sql) {
@@ -44,7 +44,8 @@ async function simulate(dates, completedDates) {
       return { status: "complete", pageCount: 1, recordCount: 5 };
     },
     12,
-    () => "test_error"
+    () => "test_error",
+    november
   );
   return { calls, output };
 }
@@ -69,5 +70,12 @@ test("Backfill does not import when every date is complete", async () => {
 test("Backfill imports dates that are not complete", async () => {
   const dates = ["2026-10-01", "2026-10-02"];
   const r = await simulate(dates, []);
+  assert.deepEqual(r.calls, [dates]);
+});
+
+// November is a deliberate re-import window; protect the October skip semantics separately.
+test("November backfill reimports completed dates in its explicit window", async () => {
+  const dates = ["2026-11-01", "2026-11-02"];
+  const r = await simulate(dates, dates, true);
   assert.deepEqual(r.calls, [dates]);
 });

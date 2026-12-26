@@ -31,7 +31,8 @@ test('existing verified API panels report status into the common source registry
  assert.match(js,/from '\.\/office-source-registry\.mjs'/);
  assert.match(js,/reportSource\('moysklad','partial'/);
  assert.match(js,/reportSource\('wb','partial'/);
- assert.match(js,/reportSource\('ozon',verified\?'verified':'partial'/);
+ assert.match(js,/reportSource\('ozon','partial'/);
+ assert.doesNotMatch(js,/reportSource\('ozon','verified'/);
  assert.match(js,/reportSource\('ozonads','partial'/);
  assert.match(html,/id="ceoSourceRegistry"/);
  assert.match(html,/Карта подключения онлайн-офиса/);

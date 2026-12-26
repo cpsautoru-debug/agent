@@ -29,16 +29,30 @@ export function deriveYandexDashboardEvidence(month,sources){
  if(!safeInt(amount)||!safeInt(rows)||rows<=0)
   return {month,status:'unavailable',incomeKopecks:null,
    netProfitKopecks:null,reason:'order_margin_coverage_incomplete'};
+ // The owner operates only SAD (149082506) for this P&L. An all-shop
+ // archive can contain other stores; never label their revenue as SAD.
+ const ledger=sources.orders.sheets.find(s=>s.sheet==='services_and_orders_margin.json')?.marginOrderLedger;
+ const valid=Array.isArray(ledger)&&ledger.length===rows&&
+  ledger.every(r=>[149082506,149106500].includes(r.partnerId)&&
+   safeInt(r.incomeKopecks)&&typeof r.orderId==='string'&&/^\d{1,20}$/.test(r.orderId))&&
+  new Set(ledger.map(r=>r.orderId)).size===rows;
+ const scoped=valid?ledger.filter(r=>r.partnerId===149082506):[];
+ const scopedAmount=scoped.reduce((n,r)=>n+BigInt(r.incomeKopecks),0n);
+ const sourceAmount=valid?ledger.reduce((n,r)=>n+BigInt(r.incomeKopecks),0n):null;
+ if(!valid||!scoped.length||sourceAmount!==BigInt(amount)||
+    scopedAmount>BigInt(Number.MAX_SAFE_INTEGER)||scopedAmount<BigInt(Number.MIN_SAFE_INTEGER))
+  return {month,status:'unavailable',incomeKopecks:null,
+   netProfitKopecks:null,reason:'sad_order_margin_scope_not_verified'};
  return {month,status:'order_income_verified',
-  incomeKopecks:amount,orders:rows,
-  includedServicesKopecks:result.orderMargin?.commission?.kopecks??null,
+  incomeKopecks:Number(scopedAmount),orders:scoped.length,
+  includedServicesKopecks:scoped.length===rows?(result.orderMargin?.commission?.kopecks??null):null,
   serviceAuditComplete:!result.blocks.includes(
    'service_amount_coverage_incomplete'),
   paymentAuditComplete:!result.blocks.includes(
    'payment_coverage_incomplete'),
   blockers:result.blocks.filter(x=>x!=='sales_returns_and_sku_cogs_not_reconciled'),
   netProfitKopecks:null,
-  evidence:'incomeWithoutServices from audited Yandex order-margin sheet; all 3 official reports read-only',
+  evidence:'SAD 149082506 incomeWithoutServices from audited order-margin ledger; all 3 official reports read-only',
   meaning:'Доход по заказам после уже включённых услуг Яндекса. Не выручка до комиссий, не выплата и не чистая прибыль ИП.'};
 }
 export function rememberYandexDashboardEvidence(snapshot){
