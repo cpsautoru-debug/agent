@@ -29,6 +29,6 @@ export function yandexPnlCardMetric(channel,interim,month){
   incomeKopecks:null,
   meaning:'Доход после услуг · НЕ чистая прибыль',
   orderCount:y.orders,
-  note:'Оба магазина ИП Жилиной Ольги · '+y.orders+
+  note:'САД · ИП Жилина Ольга · '+y.orders+
    ' заказов. Комиссии уже учтены. Себестоимость, возвраты, налог ИП и общие расходы ещё не выверены.'};
 }
