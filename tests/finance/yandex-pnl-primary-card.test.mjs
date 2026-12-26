@@ -12,7 +12,7 @@ test('Yandex post-fee income is the FIRST card amount, not No data',()=>{
  assert.equal(metric.showIncome,true);
  assert.equal(metric.primaryKopecks,61779235);
  assert.match(metric.meaning,/НЕ чистая прибыль/);
- assert.match(metric.note,/Оба магазина ИП Жилиной Ольги/);
+ assert.match(metric.note,/САД · ИП Жилина Ольга/);
  assert.match(metric.note,/79 заказов/);
 });
 test('verified Yandex SKU contribution becomes primary, income becomes detail',()=>{
