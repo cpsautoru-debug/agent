@@ -8,6 +8,10 @@ on:
       - 'tests/finance/ozon-monthly-query-budget.test.mjs'
       - 'tests/office/office-demand-accuracy.test.mjs'
       - 'web/office/yandex-contribution-core.mjs'
+      - 'web/office/yandex-dashboard-evidence.mjs'
+      - 'web/office/yandex-pnl-card.mjs'
+      - 'tests/finance/yandex-dashboard-sync.test.mjs'
+      - 'tests/finance/yandex-pnl-primary-card.test.mjs'
       - 'tests/finance/yandex-sad-cohort-guard.test.mjs'
       - 'tests/ozon/backfill-skip.test.mjs'
       - 'tests/wb/wb-finance-one-check.test.mjs'
@@ -23,4 +27,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/finance/ozon-monthly-query-budget.test.mjs tests/ozon/ozon-finance-sync-worker.test.mjs functions/api/ozon/finance-sync.test.mjs tests/office/office-demand-accuracy.test.mjs tests/office/office-2.test.mjs tests/fulfillment-demand.test.mjs tests/finance/office-home-evidence.test.mjs tests/office/office-stage7.test.mjs tests/finance/consolidated-pnl.test.mjs tests/finance/business-pnl-source-evidence.test.mjs tests/finance/yandex-sad-cohort-guard.test.mjs tests/finance/yandex-snapshot-dashboard.test.mjs tests/ozon/backfill-skip.test.mjs tests/wb/wb-finance-one-check.test.mjs
+      - run: node --test tests/finance/ozon-monthly-query-budget.test.mjs tests/ozon/ozon-finance-sync-worker.test.mjs functions/api/ozon/finance-sync.test.mjs tests/office/office-demand-accuracy.test.mjs tests/office/office-2.test.mjs tests/fulfillment-demand.test.mjs tests/finance/office-home-evidence.test.mjs tests/office/office-stage7.test.mjs tests/finance/consolidated-pnl.test.mjs tests/finance/business-pnl-source-evidence.test.mjs tests/finance/yandex-sad-cohort-guard.test.mjs tests/finance/yandex-dashboard-sync.test.mjs tests/finance/yandex-pnl-primary-card.test.mjs tests/finance/yandex-snapshot-dashboard.test.mjs tests/ozon/backfill-skip.test.mjs tests/wb/wb-finance-one-check.test.mjs
