@@ -35,12 +35,12 @@ const makeStorage=()=>{
  return {getItem:key=>db.get(key)||null,
   setItem:(key,value)=>db.set(key,value)};
 };
-test('main dashboard shows exactly same incomeWithoutServices as finance section',()=>{
+test('main dashboard shows only the active SAD shop incomeWithoutServices',()=>{
  const s=source(),e=deriveYandexDashboardEvidence('2026-10',s);
  assert.equal(e.status,'order_income_verified');
- assert.equal(e.incomeKopecks,1600000);
- assert.equal(e.includedServicesKopecks,190000);
- assert.equal(e.orders,2);
+ assert.equal(e.incomeKopecks,900000);
+ assert.equal(e.includedServicesKopecks,null);
+ assert.equal(e.orders,1);
  assert.equal(e.netProfitKopecks,null);
  assert.equal(e.serviceAuditComplete,true);
  assert.equal(e.paymentAuditComplete,true);
@@ -49,7 +49,7 @@ test('no store payouts/services/commissions are added to Yandex income',()=>{
  const s=source();
  s.services.sheets[0].sumFields.servicePrice.totalKopecks=99999999;
  s.payments.sheets[0].sumFields.transactionSum.totalKopecks=88888888;
- assert.equal(deriveYandexDashboardEvidence('2026-10',s).incomeKopecks,1600000);
+ assert.equal(deriveYandexDashboardEvidence('2026-10',s).incomeKopecks,900000);
 });
 test('incomplete order coverage and invalid source prevent dashboard amount',()=>{
  const x=source();
@@ -87,7 +87,7 @@ test('live read uses only archived IDs with owner GET and never invents absence 
  };
  const evidence=await loadYandexDashboardEvidence({
   month:'2026-10',storage,fetcher,force:true});
- assert.equal(evidence.incomeKopecks,1600000);
+ assert.equal(evidence.incomeKopecks,900000);
  assert.equal(used.length,3);
  assert.equal(evidence.netProfitKopecks,null);
  const noIds=await loadYandexDashboardEvidence({
@@ -120,7 +120,7 @@ test('dashboard without local cache recovers three DONE IDs from owner D1',async
  const evidence=await loadYandexDashboardEvidence({
   month:'2026-10',storage,fetcher,force:true});
  assert.equal(evidence.status,'order_income_verified');
- assert.equal(evidence.incomeKopecks,1600000);
+ assert.equal(evidence.incomeKopecks,900000);
  assert.equal(evidence.netProfitKopecks,null);
  assert.equal(seen.length,4);
  assert.equal(seen[0],'/api/yandex/report-jobs?month=2026-10');
@@ -162,4 +162,12 @@ test('dashboard and overall P&L have exactly one sourced Yandex interim metric',
  const presentation=readFileSync(new URL('../../web/office/yandex-pnl-card.mjs',import.meta.url),'utf8');
  assert.match(presentation,/Нет закрытого расчёта/);
  assert.doesNotMatch(board,/617[\s\u00a0]?792/);
+});
+
+test('mixed or incomplete shop scope cannot expose another store as SAD',()=>{
+ const s=source(), row=s.orders.sheets[0].marginOrderLedger[1];
+ row.partnerId=null;
+ assert.equal(deriveYandexDashboardEvidence('2026-11',s).incomeKopecks,null);
+ row.partnerId=149106500;row.incomeKopecks++;
+ assert.equal(deriveYandexDashboardEvidence('2026-11',s).incomeKopecks,null);
 });
