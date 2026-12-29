@@ -4,7 +4,7 @@ import {onRequestGet as owner} from '../auth/me.js';
 const headers={'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff'};
 const reply=(status,body)=>Response.json(body,{status,headers});
 const fail=(status,code)=>reply(status,{code});
-const keys=['customer','product','channel','deadline','person','note','stage','count','unit','paid','rate','kind','id','rev','created'];
+const keys=['customer','product','channel','deadline','person','note','stage','count','unit','paid','rate','kind','id','rev','created','priority'];
 const stages=['Заявка','Принят','Раскрой','Пошив','ОТК','Упаковка','Готов','Отгружен','Отменён'];
 const day=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 function valid(v){
@@ -16,6 +16,7 @@ function valid(v){
  if(!day(v.created)||(v.deadline&&!day(v.deadline))||!v.product.trim())return false;
  if(!['order','task','ad'].includes(v.kind)||!(v.kind==='order'?stages:['Открыто','Готово']).includes(v.stage))return false;
  if(v.kind==='order'&&!v.customer.trim())return false;
+ if(v.priority!==undefined&&(v.kind!=='task'||!['Высокий','Обычный','Низкий'].includes(v.priority)))return false;
  return Number.isSafeInteger(v.count)&&v.count>0&&v.count<=10000&&['unit','rate','paid'].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0&&v[k]<=1e11)&&v.paid<=v.unit*v.count;
 }
 export async function onRequest(ctx){

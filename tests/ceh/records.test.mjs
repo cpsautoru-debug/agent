@@ -26,3 +26,12 @@ test('Access, validation, save, conflict and reload',async()=>{
  assert.deepEqual((await(await send()).json()).items,[{...item,stage:'Пошив',rev:2}]);
  for(const kind of ['ad','task'])assert.equal((await send({...record,id:crypto.randomUUID(),kind,stage:'Открыто'})).status,200);
 });
+
+test('Task priority is validated and persisted, existing records unchanged',async()=>{
+ const task={...record,id:crypto.randomUUID(),kind:'task',stage:'Открыто',priority:'Высокий'};
+ assert.equal((await send({...task,priority:'wrong'})).status,400);
+ assert.equal((await send({...record,id:crypto.randomUUID(),priority:'Высокий'})).status,400);
+ const {item}=await(await send(task)).json();assert.equal(item.priority,'Высокий');
+ const reload=await(await send()).json();assert.equal(reload.items.find(x=>x.id===task.id).priority,'Высокий');
+ assert.equal((await send({...item,priority:'Низкий'})).status,200);
+});

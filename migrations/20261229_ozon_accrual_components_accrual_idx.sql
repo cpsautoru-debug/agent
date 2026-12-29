@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_ozon_api_accrual_components_accrual_id ON ozon_api_accrual_components(accrual_id);
