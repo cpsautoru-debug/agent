@@ -3,6 +3,10 @@ import {headers,json,verifyYandexOwner,yandexRequest,
  reportPaths,mapSafeYandexError} from './finance-source.js';
 const allowedReports=new Set(Object.keys(reportPaths));
 const key=/^[a-zA-Z0-9_-]{1,255}$/;
+// Only an expired completed report may be replaced; fail closed for all other outcomes.
+export function canRenewMissingFile(existing,provider,now=Date.now()){
+ return existing?.status==='DONE'&&now-Date.parse(existing.created_at)>=86400000&&provider?.status==='DONE'&&!provider.subStatus&&!(typeof provider.file==='string'&&provider.file.startsWith('https://'));
+}
 export async function onRequestGet({request,env}){
  if(request.method!=='GET')return json(405,{code:'method_not_allowed'});
  const url=new URL(request.url);
@@ -60,7 +64,8 @@ export async function onRequestPost({request,env}){
  try{params=await request.json();}
  catch{return json(400,{code:'invalid_body'});}
  if(!params||!allowedReports.has(params.reportType)||
-   !['month,reportType','campaignId,month,reportType'].includes(
+   (params.renewMissingFile!==undefined&&params.renewMissingFile!==true)||
+   !['month,reportType','campaignId,month,reportType','month,renewMissingFile,reportType','campaignId,month,renewMissingFile,reportType'].includes(
       Object.keys(params).sort().join(',')))
   return json(400,{code:'invalid_report_type'});
  let bounds;
@@ -92,9 +97,17 @@ export async function onRequestPost({request,env}){
    '/generate?format=JSON';
   const registryScope=params.reportType==='realization'?String(selected[0]):'all';
   const canonical=params.reportType==='realization'||params.campaignId===undefined;
+  if(params.renewMissingFile&&!canonical)return json(400,{code:'invalid_scope'});
   if(canonical){
    const existing=await env.OZON_FINANCE_DB.prepare('SELECT report_id,status,created_at FROM yandex_finance_report_jobs WHERE month=? AND scope=? AND report_type=?').bind(params.month,registryScope,params.reportType).first();
-   if(existing&&key.test(existing.report_id)&&['PENDING','PROCESSING','DONE'].includes(existing.status)&&Date.now()-Date.parse(existing.created_at)<45*86400000)return json(200,{code:'yandex_report_requested',month:params.month,reportType:params.reportType,reportId:existing.report_id,status:existing.status,createdAt:Date.parse(existing.created_at),reused:true,financialPnlVerified:false});
+   if(existing&&key.test(existing.report_id)&&['PENDING','PROCESSING','DONE'].includes(existing.status)&&Date.now()-Date.parse(existing.created_at)<45*86400000){
+    let renew=false;
+    if(params.renewMissingFile&&existing.status==='DONE'&&Date.now()-Date.parse(existing.created_at)>=86400000){
+     const response=await yandexRequest(env,'/v2/reports/info/'+existing.report_id);
+     renew=canRenewMissingFile(existing,response.result);
+    }
+    if(!renew)return json(200,{code:'yandex_report_requested',month:params.month,reportType:params.reportType,reportId:existing.report_id,status:existing.status,createdAt:Date.parse(existing.created_at),reused:true,financialPnlVerified:false});
+   }
   }
   const result=await yandexRequest(env,path,{method:'POST',body});
   const reportId=result.result?.reportId;
