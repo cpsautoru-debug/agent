@@ -59,7 +59,8 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
  const state=documentRef.createElement('p');
  const details=documentRef.createElement('p');
  panel.append(h,state,details);container.prepend(panel);
- const summaries=new Map();
+ const summaries=new Map(), rechecked=new Map();
+ let offset=0;
  let timer=null,busy=false,checkedCampaigns=false,lastMonth='',announcedMonth='',authBlocked=false;
  let fetchedRemoteMonth=null,serverWritable=true;
  const jobs=()=>restoreYandexReportJobs(storage);
@@ -189,17 +190,20 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
    const map=jobs();
    // Inspect at most two jobs per tick. Official NO_DATA is a
    // distinguished outcome, not a zero-income or zero-units report.
-   let examined=0,changed=false,cycleError='';
-   for(const target of targets){
+   let examined=0,changed=false,cycleError='',renewal=null;
+   const ordered=[...targets.slice(offset),...targets.slice(0,offset)];
+   offset=(offset+2)%targets.length;
+   for(const target of ordered){
     const k=key(month,target.scope,target.type),job=map.get(k);
     if(!job||job.noData)continue;
     if(job.status==='FAILED'&&job.subStatus&&job.subStatus!=='NO_DATA')
      continue;
-    if(job.status==='DONE'&&job.audited&&target.type!=='realization')
-     continue;
-    if(job.status==='DONE'&&job.audited&&
-      summaries.has(month+':'+target.scope))continue;
+    if(job.status==='DONE'&&job.audited){
+     if(Date.now()-job.createdAt<86400000&&(target.type!=='realization'||summaries.has(month+':'+target.scope)))continue;
+     if(Date.now()-(rechecked.get(job.reportId)||0)<300000)continue;
+    }
     if(examined++>=2)break;
+    if(job.audited)rechecked.set(job.reportId,Date.now());
     const status=await api('/api/yandex/finance-reports?action=status&reportId='+
      encodeURIComponent(job.reportId));
     const decision=classifyYandexReportStatus(status);
@@ -221,7 +225,10 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
      continue;
     }
     if(decision.kind==='awaiting_file'){
-     cycleError='report_file_unavailable';continue;
+     cycleError='report_file_unavailable';
+     if(job.audited){job.audited=false;changed=true;announcedMonth='';}
+     if(!status.subStatus&&Date.now()-job.createdAt>=86400000&&!renewal)renewal=target;
+     continue;
     }
     if(decision.kind!=='audit')continue;
     const audit=await api('/api/yandex/report-audit?reportId='+
@@ -250,20 +257,22 @@ export function attachYandexAutopilot({documentRef=document,fetcher=fetch,
     announcedMonth=month;
     windowRef.dispatchEvent(new Event('yandex-finance-ready'));
    }
-   const missing=targets.find(x=>!map.has(key(month,x.scope,x.type)));
+   const missing=targets.find(x=>!map.has(key(month,x.scope,x.type)))||renewal;
    if(missing&&serverWritable&&Date.now()-last()>=GAP_MS){
     // Persist throttle before upstream request, even on 429/timeouts.
     stamp();
     const payload=await api('/api/yandex/finance-reports',{
      method:'POST',headers:{'Content-Type':'application/json'},
      body:JSON.stringify({month,reportType:missing.type,
-      ...(missing.campaignId?{campaignId:missing.campaignId}:{})})});
+      ...(missing.campaignId?{campaignId:missing.campaignId}:{}),...(missing===renewal?{renewMissingFile:true}:{})})});
     if(payload.code!=='yandex_report_requested'||
      !/^[a-zA-Z0-9_-]{1,255}$/.test(payload.reportId||''))
      throw Error('generation_response_invalid');
-    map.set(key(month,missing.scope,missing.type),{
-     reportId:payload.reportId,status:'PENDING',createdAt:Date.now(),
-     audited:false});
+    const jobKey=key(month,missing.scope,missing.type),previous=map.get(jobKey);
+    if(previous?.reportId!==payload.reportId){
+     announcedMonth='';
+     map.set(jobKey,{reportId:payload.reportId,status:payload.status||'PENDING',createdAt:payload.createdAt||Date.now(),audited:false});
+    }
     saveYandexReportJobs(storage,map);
     if(!await persistJobs(new Map([[key(month,missing.scope,missing.type),map.get(key(month,missing.scope,missing.type))]])))throw Error('report_registry_unavailable');
     windowRef.dispatchEvent(new Event('yandex-auto-jobs-updated'));

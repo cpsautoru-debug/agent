@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {channelEvidence} from '../../web/office/ceh-live-metrics.mjs';
+const month='2026-11';
+const snapshot={pnl:{month,channels:[]},interim:{ozonApi:{month,contributionBeforeReturnRecoveryKopecks:123456},wbSettlement:{month,amountKopecks:234567,covered:false}}};
+const rows=channelEvidence(snapshot,month);
+assert.equal(rows[0].value,123456);
+assert.equal(rows[1].value,234567);
+assert.match(rows[1].note,/НЕ прибыль/);
+assert.match(rows[1].note,/неполный период/);
+assert.equal(rows[2].value,null);
+assert.deepEqual(channelEvidence(snapshot,'2026-12'),[]);
+assert.equal(channelEvidence({pnl:{month,channels:[]},interim:{}},month)[0].value,null);
+assert.equal(channelEvidence({pnl:{month,channels:[{id:'wb',profitKopecks:0}]}},month)[1].value,0);
+console.log('CEH live metrics: PASS');

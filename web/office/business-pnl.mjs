@@ -661,6 +661,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
        signal:AbortSignal.timeout(16000)});
       if(!response.ok)throw Error('wb_month_settlement_unavailable');
       const raw=await response.json();
+      if(raw.code==='wb_month_settlement'&&raw.month===month&&raw.readOnly===true&&Number.isSafeInteger(raw.partialAfterWbChargesKopecks))interim.wbSettlement={month,amountKopecks:raw.partialAfterWbChargesKopecks,covered:raw.reportPeriodCovered===true&&raw.settlementReconciled===true};
       if(raw.month===month&&raw.apiContribution?.finalProfitVerified===false&&raw.apiContribution?.status==='provisional'&&raw.apiContribution?.missingArticles?.length===0&&Number.isSafeInteger(raw.apiContribution.contributionKopecks))interim.wbApi={...raw.apiContribution,month};
       interim.wbFullPeriod=raw.month===month&&raw.reportPeriodCovered===true&&raw.settlementReconciled===true;
       const wb=validateDashboardWbMonth(raw,month);

@@ -1,3 +1,4 @@
+import {channelEvidence} from './ceh-live-metrics.mjs?v=20261229-live';
 const $=s=>document.querySelector(s);
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(new Date());
@@ -105,7 +106,7 @@ function chart(){
  const points=[],a=register().filter(o=>o.stage!=='Отменён');
  for(let i=chartDays-1;i>=0;i--){const date=new Date(Date.parse(today())-i*86400000).toISOString().slice(0,10);points.push([date,a.filter(o=>o.created===date).length])}
  const max=Math.max(1,...points.map(x=>x[1]));
- return box('Прямые обращения',spread('<p>По дате создания · без отмен</p>',buttons(...[7,14,30].map(x=>btn(x+' дн.','chart:'+x,x===chartDays))))+(ready?'<div class="amount">'+sum(points,x=>x[1])+'</div><div class="plot">'+points.map(([day,n])=>'<i class="'+(n?'':'empty')+'" style="height:'+(n?n/max*100:2)+'%" title="'+nice(day)+' · '+n+'"></i>').join('')+'</div>'+spread('<small>'+nice(points[0][0])+'</small>','<small>Сегодня</small>'):'<p>'+e(state)+'</p>')+buttons(link('cehSales','Открыть продажи'),btn('Новая заявка','new:order',true)))
+ return box('Прямые обращения · журнал',spread('<p>По дате создания · без отмен</p>',buttons(...[7,14,30].map(x=>btn(x+' дн.','chart:'+x,x===chartDays))))+(ready?'<div class="amount">'+sum(points,x=>x[1])+'</div><div class="plot">'+points.map(([day,n])=>'<i class="'+(n?'':'empty')+'" style="height:'+(n?n/max*100:2)+'%" title="'+nice(day)+' · '+n+'"></i>').join('')+'</div>'+spread('<small>'+nice(points[0][0])+'</small>','<small>Сегодня</small>'):'<p>'+e(state)+'</p>')+buttons(link('cehSales','Открыть продажи'),btn('Новая заявка','new:order',true)))
 }
 function home(){
  const {queue,full,need,stock,low,pnl,valid,profit}=snapshot(),known=Number.isSafeInteger(profit);
@@ -113,8 +114,10 @@ function home(){
  const alerts=issues(),month=pnl?.month||$('#ceoMonth')?.value||'Выбранный месяц';
  const detail=ready?'Прямые заказы в работе — '+register().filter(active).length+'. Просрочено — '+waiting().length+'.':state+'.';
  const income='<section class="panel2 green">'+spread('<b>'+(valid?'Чистая прибыль':'Расчётная прибыль')+'</b>','<small>'+e(month)+'</small>')+'<div class="amount">'+rub(profit)+'</div><p>'+(valid?'Сверка завершена':known?'Предварительно · сверка не завершена':'Нужны данные финансовой сводки')+'</p>'+(known?meter(profit/500000)+'<small>Цель 500 000 ₽ · '+Math.round(profit/500000)+'%</small>':'')+buttons(link('finance'),btn('Период','period'))+'</section>';
+ const channelRows=channelEvidence(financial,month);
+ const channelPanel=box('Финансы по площадкам · '+month,(channelRows.length?channelRows.map(c=>line(c.name,'<strong>'+rub(c.value)+'</strong>',c.note)).join(''):'<p>Загружаем финансовые источники выбранного месяца…</p>')+'<p>Суммы разных типов не складываются. Чистая прибыль показывается только после общей сверки.</p>'+buttons(link('finance','Детальная сверка'),btn('Период','period')));
  const summary='<section class="panel2 main2"><small>АвтоСклад63 · '+e(daily)+'</small><h1>'+(ready?'Добрый день, Антон':'Рабочий кабинет')+'</h1><p>'+e(detail)+'</p>'+buttons(btn('Сводка Георгия','geo',true),link('cehMap'))+'<div class="line">'+link('cehSales','Заявки')+link('orders')+link('production','Цех')+link('warehouse')+link('finance')+'</div></section>';
- return '<div class="grid hero">'+summary+income+'</div><div class="grid four">'+tile('orders','Маркетплейсы и каналы',queue?.length??'—',queue?(full?'Активны или на уточнении':'Неполная выборка'):'Очередь не загружена','teal')+tile('cehDirect','Прямые заказы',ready?register().filter(active).length:'—','Собственный журнал','blue')+tile('warehouse/low','Материалы ниже 40 м',stock?low:'—',stock?(inventory.complete?'Строк ниже порога':'Неполная выборка'):'Открыть остатки','pink')+tile('orders','Требуют уточнения',need??'—','В загруженной очереди')+'</div>'+pair(chart(),box('Решите сегодня',alerts.slice(0,4).join('')||'<p>По загруженным данным замечаний нет.</p>'))+buttons(link('cehTasks','Все задачи и проверки'),link('agents'),link('connections'),btn('Обновить журнал','reload'))
+ return '<div class="grid hero">'+summary+income+'</div>'+channelPanel+'<div class="grid four">'+tile('orders','Маркетплейсы и каналы',queue?.length??'—',queue?(full?'Активны или на уточнении':'Неполная выборка'):'Очередь не загружена','teal')+tile('cehDirect','Прямые заказы',ready?register().filter(active).length:'—','Только новый журнал, не все каналы','blue')+tile('warehouse/low','Материалы ниже 40 м',stock?low:'—',stock?(inventory.complete?'Строк ниже порога':'Неполная выборка'):'Открыть остатки','pink')+tile('orders','Требуют уточнения',need??'—','В загруженной очереди')+'</div>'+pair(chart(),box('Решите сегодня',alerts.slice(0,4).join('')||'<p>По загруженным данным замечаний нет.</p>'))+buttons(link('cehTasks','Все задачи и проверки'),link('agents'),link('connections'),btn('Обновить журнал','reload'))
 }
 const mapItems=[
  ['cehAds','Расходы на рекламу','Обращения','Конверсия','Контент-завод'],
