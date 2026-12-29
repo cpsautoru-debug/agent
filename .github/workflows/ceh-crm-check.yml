@@ -1,0 +1,24 @@
+name: CEH direct CRM isolation
+on:
+  pull_request:
+    paths:
+      - 'functions/api/ceh/**'
+      - 'apps/ceh-crm-ru/**'
+      - 'tests/ceh/crm-ru-adapter.test.mjs'
+      - 'functions/api/auth/**'
+      - 'web/office/crm-manager.*'
+      - 'migrations/office/0002_crm_direct_sales.sql'
+      - 'tests/ceh/crm-direct-sales.test.mjs'
+      - '.github/workflows/ceh-crm-check.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check web/office/crm-manager.mjs
+      - run: node --test tests/ceh/records.test.mjs tests/ceh/crm-direct-sales.test.mjs tests/ceh/crm-ru-adapter.test.mjs

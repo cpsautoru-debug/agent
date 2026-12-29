@@ -1,6 +1,8 @@
 
-import { createSession } from "../session.js";
+import { createSession,createCrmSession,clearSession } from "../session.js";
 import {safeOfficeReturn} from "./return.js";
+import {bindApprovedCrmManager} from "../../ceh/crm-auth.mjs";
+import {crmLocal} from "../../ceh/crm-core.mjs";
 
 const ORIGIN = "https://autosklad63-office-staging.pages.dev";
 
@@ -121,7 +123,7 @@ export function createGoogleCallbackHandler({
   function ownerRedirect(sessionCookie) {
     const section = safeOfficeReturn(getCookie(request, "oauth_return"));
     const headers = responseHeaders(sessionCookie);
-    headers.set("Location", ORIGIN + "/#" + section);
+    headers.set("Location", ORIGIN + (section==="crmManager"?"/crm-manager.html":"/#"+section));
     return new Response(null, {status:303, headers});
   }
 
@@ -193,6 +195,13 @@ export function createGoogleCallbackHandler({
       claims.email.toLowerCase() !==
       env.OFFICE_ALLOWED_EMAIL.toLowerCase()
     ) {
+      if(crmLocal(env,request)&&env.OFFICE_SESSION_SECRET&&await bindApprovedCrmManager(env.OZON_FINANCE_DB,claims)){
+        const sessionCookie=await createCrmSession(claims.sub,env.OFFICE_SESSION_SECRET);
+        const headers=responseHeaders(sessionCookie);
+        headers.append("Set-Cookie",clearSession());
+        headers.set("Location",ORIGIN+"/crm-manager.html");
+        return new Response(null,{status:303,headers});
+      }
       return reply("Account not permitted", 403);
     }
 
