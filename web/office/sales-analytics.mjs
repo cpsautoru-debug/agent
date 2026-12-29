@@ -1,3 +1,4 @@
+import {renderSalesCharts} from './ceh-finance-analysis.mjs?v=20261229';
 import {monthValid,previousClosedMonth,adaptOzon,adaptWb,adaptYandex,compareAmounts,attachWbSku,rankSalesRows,volumeAbc,ozonDailyUnits,attachSadSku,returnRatio,salesSignal,unifiedOfferRanking,rankMarginWithinChannel,promotionSummary} from './sales-analytics-core.mjs';
 const by=id=>document.getElementById(id);
 const month=by('salesAnalyticsMonth'),button=by('salesAnalyticsLoad'),body=by('salesAnalyticsRows'),skuBody=by('salesAnalyticsSkuRows'),status=by('salesAnalyticsStatus');
@@ -42,6 +43,7 @@ if(month&&button&&body&&skuBody&&status){
     const card=node('div');card.className='sales-kpi';card.append(node('small',label),node('strong',value));kpis.append(card);
    }
    ranking.append(kpis);
+   const salesCharts=node('div');salesCharts.className='ceh-evidence-charts';ranking.append(salesCharts);renderSalesCharts(salesCharts,channels,m);
    const ads=node('section');ads.className='sales-compact-ranking';
    ads.append(node('h3','Расходы на продвижение'));
    const adGrid=node('div');adGrid.className='sales-kpi-grid';ads.append(adGrid);
