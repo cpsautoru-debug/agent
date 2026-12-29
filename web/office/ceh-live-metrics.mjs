@@ -9,7 +9,7 @@ export function channelEvidence(financial,month){
     result('Ozon',oz.contributionBeforeReturnRecoveryKopecks,'После прямых затрат · до налога и общих расходов'):
     result('Ozon',known('ozon'),Number.isSafeInteger(known('ozon'))?'После прямых затрат · до общих расходов':'Отчёт ещё не сверён'),
   wb?.month===month&&Number.isSafeInteger(wb.contributionKopecks)?
-    result('Wildberries',wb.contributionKopecks,i.wbFullPeriod?'После прямых затрат · до налога и общих расходов':'Предварительно · неполный период и прямые затраты'):
+    result('Wildberries',wb.contributionKopecks,i.wbFullPeriod?'После прямых затрат · до налога и общих расходов':'Предварительно · неполный период, себестоимость по справочнику · до налога и общих расходов'):
     Number.isSafeInteger(known('wb'))?result('Wildberries',known('wb'),'После прямых затрат · до налога и общих расходов'):
     wbs?.month===month?result('Wildberries',wbs.amountKopecks,'После удержаний WB, до себестоимости · НЕ прибыль'+(wbs.covered?'':' · неполный период')):
     result('Wildberries',null,'Отчёт ещё не сверён'),
