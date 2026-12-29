@@ -1,0 +1,235 @@
+const $=s=>document.querySelector(s);
+const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(new Date());
+const nice=d=>d?d.split('-').reverse().join('.'):'Без срока';
+const rub=n=>Number.isSafeInteger(n)?(n/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽':'Нет данных';
+const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0),total=o=>o.count*o.unit;
+const C='https://ceh63-overview.cpsautoru.chatgpt.site/?v=2',old='https://autosklad63-office.sunsetbear9.chatgpt.site/';
+const stages=['Заявка','Принят','Раскрой','Пошив','ОТК','Упаковка','Готов','Отгружен','Отменён'];
+const route=()=>location.hash.slice(1).split('/')[0]||'dashboard';
+const titles={dashboard:'Обзор',cehAds:'Маркетинг',cehSales:'Продажи',cehPeople:'Клиенты',orders:'Заказы',cehStaff:'Сотрудники',cehDocs:'Документы',finance:'Финансы',analytics:'Аналитика'};
+const pages={cehMap:'Карта компании',cehTasks:'Задачи',cehDirect:'Прямые заказы',...titles};
+const links={production:'Производство',warehouse:'Склад',contentFactory:'Контент-завод',agents:'ИИ-команда',studio:'Контент-студия',connections:'Подключения',departments:'Отделы',workflow:'Путь заказа',ozonProfit:'Прибыль Ozon',wbFinance:'Wildberries',yandexFinance:'Яндекс Маркет',ozonFinance:'Начисления Ozon',orchestrator:'Георгий · WB и Ozon'};
+const link=(r,t=pages[r]||links[r],hot=false)=>'<a class="'+(hot?'hot':'')+'" href="#'+r+'">'+e(t)+'</a>';
+const ext=(url,t)=>'<a href="'+e(url)+'" target="_blank" rel="noopener noreferrer">'+e(t)+'</a>';
+const btn=(t,a,hot=false)=>'<button type="button" class="'+(hot?'hot':'')+'" data-do="'+e(a)+'">'+e(t)+'</button>';
+const buttons=(...a)=>'<div class="buttons">'+a.join('')+'</div>';
+const spread=(a,b)=>'<div class="spread">'+a+b+'</div>';
+const line=(t,b='',d='')=>'<div class="entry2">'+spread('<b>'+e(t)+'</b>',b)+(d?'<p>'+e(d)+'</p>':'')+'</div>';
+const box=(t,b)=>'<section class="panel2"><h2>'+e(t)+'</h2>'+b+'</section>';
+const pair=(a,b)=>'<div class="grid two">'+a+b+'</div>';
+const tile=(r,t,n,h,c='')=>'<a class="tile '+c+'" href="#'+r+'">'+e(t)+'<strong>'+e(n)+'</strong><small>'+e(h)+'</small></a>';
+const meter=n=>'<div class="meter"><i style="width:'+Math.max(0,Math.min(n,100))+'%"></i></div>';
+const group=(k,a)=>Map.groupBy?Map.groupBy(a,x=>x[k]):a.reduce((m,x)=>m.set(x[k],[...(m.get(x[k])||[]),x]),new Map());
+let data=[],state='Проверяем доступ…',ready=false,generation=0,inventory=null,orders=null,financial=null;
+let search='',filter='',chartDays=7;
+const register=()=>data.filter(x=>x.kind==='order'),active=o=>!['Отгружен','Отменён'].includes(o.stage),late=o=>active(o)&&o.deadline&&o.deadline<today();
+const tasks=()=>data.filter(x=>x.kind==='task'&&x.stage!=='Готово');
+const waiting=()=>register().filter(late);
+const d=document.createElement('dialog');d.id='cxDialog';d.className='cx';
+const panel=document.createElement('div');panel.className='cx';panel.id='cxHome';
+const header=document.createElement('div');header.id='cxHead';header.className='cx';
+const shade=document.createElement('button');shade.id='cxShade';shade.hidden=true;shade.setAttribute('aria-label','Закрыть меню');
+function modal(t,b){d.innerHTML=spread('<h2>'+e(t)+'</h2>',btn('Закрыть','close'))+b;if(!d.open)d.showModal();d.scrollTop=0}
+function install(){
+ const css=document.createElement('link');css.rel='stylesheet';css.href='/ceh-v2.css?v=20261229';
+ css.onload=()=>{
+  const dashboard=$('[data-section="dashboard"]'),auth=$('#officeAuth');
+  if(!dashboard||!auth)return;
+  const previous=document.createElement('details');previous.id='cxOld';previous.innerHTML='<summary>Подробная сводка, источники и карта прежнего офиса</summary>';
+  previous.append(...dashboard.childNodes);dashboard.append(panel,previous);
+  for(const r of Object.keys(pages).filter(r=>r.startsWith('ceh'))){const node=document.createElement('section');node.hidden=true;node.className='page cx';node.dataset.section=r;$('.content').append(node)}
+  const foot=$('.content>footer');if(foot){foot.textContent='АвтоСклад63 · ЦЕХ AI 2.0';$('.content').append(foot)}
+  header.innerHTML='<div class="spread"><a class="logo2" href="#dashboard"><i>Ц</i>ЦЕХ AI <b>2.0</b></a><div class="nav2">'+Object.keys(titles).map(r=>link(r)).join('')+'</div><div class="flex">'+btn('Георгий','geo',true)+btn('Меню','menu')+'</div></div><div class="spread lowbar"><div class="flex">'+link('production')+link('warehouse')+link('contentFactory')+link('cehTasks')+btn('Поделиться','share')+'</div></div>';
+  header.querySelector('.lowbar').append(auth);
+  document.body.prepend(header);document.body.append(shade,d);document.body.classList.add('ceh');
+  $('meta[name="theme-color"]')?.setAttribute('content','#0b211e');
+  const sidebar=$('#sidebar');sidebar.insertAdjacentHTML('afterbegin','<button type="button" class="button" id="cxClose">Закрыть меню</button>');
+  const close=()=>{sidebar.classList.remove('open');shade.hidden=true};
+  $('#cxClose').onclick=shade.onclick=close;
+  document.addEventListener('keydown',ev=>{if(ev.key==='Escape')close()});
+  sidebar.addEventListener('click',ev=>{if(ev.target.closest('a'))close()});
+  const addBar=(r,html)=>{const x=$('[data-section="'+r+'"]');if(x)x.insertAdjacentHTML('afterbegin','<div class="cx" style="background:#143933;border-radius:16px;padding:13px;margin-bottom:18px"><div class="flex">'+html+'</div></div>')};
+  addBar('orders',link('cehDirect','Прямые заказы',true)+link('production')+link('warehouse'));
+  addBar('production',link('cehDirect','Этапы прямых заказов')+link('orders')+link('warehouse'));
+  addBar('agents',link('cehStaff')+ext(old+'#vk','ВК-агент')+link('contentFactory'));
+  addBar('finance',btn('Сверка прямых заказов','ledger')+link('cehDocs'));
+  addBar('analytics',link('cehAds')+link('cehDirect'));
+  const geo=$('[data-section="orchestrator"]');
+  if(geo){geo.querySelector('h1').textContent='Георгий';geo.querySelector('h2').textContent='Спросить Георгия';$('#orchestratorAnswer')?.setAttribute('aria-label','Ответ Георгия')}
+  document.addEventListener('click',handle);
+  window.addEventListener('hashchange',()=>{close();d.close();search='';filter='';draw()});
+  orders=$('#persistentOrdersTable')?.officeOrdersSnapshot;financial=$('#businessPnl')?.officePnlSnapshot;
+  document.addEventListener('office:orders-rendered',ev=>{orders=ev.detail;repaint()});
+  document.addEventListener('office:pnl-rendered',ev=>{financial=ev.detail;repaint()});
+  window.addEventListener('ms:production-inventory-ready',ev=>{inventory=ev.detail;repaint()});
+  const observer=new MutationObserver(()=>{if(!$('#officeAuthLogin').hidden){generation++;ready=false;state='Войдите через Google';data=[];orders=inventory=financial=null;d.close();draw()}else if(!$('#officeAuthLogout').hidden&&!ready)load()});
+  observer.observe(auth,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+  draw();if($('#officeAuthLogin').hidden)load();else{state='Войдите через Google';draw()}
+ };
+ document.head.append(css)
+}
+async function load(){
+ const seq=++generation;let list=[],after='';
+ try{
+  do{
+   const r=await fetch('/api/ceh/records'+(after?'?after='+encodeURIComponent(after):''),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(18000)});
+   if(!r.ok)throw Error([401,403].includes(r.status)?'Нужен вход владельца через Google':'Журнал временно недоступен');
+   const a=await r.json();if(!Array.isArray(a.items))throw Error('Нет подтверждения от журнала');list.push(...a.items);after=a.after
+  }while(after&&seq===generation);
+  if(seq!==generation)return;data=list.sort((a,b)=>b.created.localeCompare(a.created));ready=true;state='Журнал подключён'
+ }catch(err){if(seq!==generation)return;ready=false;data=[];state=err.message.includes('Google')?err.message:'Не удалось загрузить журнал'}
+ draw()
+}
+function status(){return '<div class="spread subtitle"><p>'+e(state)+'</p>'+btn('Обновить журнал','reload')+'</div>'}
+function snapshot(){
+ const rows=orders?.data?.orders,full=orders?.data?.coverageDiagnostics?.complete===true;
+ const queue=Array.isArray(rows)?rows.filter(o=>['active','review'].includes(o.queue_bucket)):null;
+ const need=queue?.filter(o=>o.queue_bucket==='review').length;
+ const low=inventory?.lowMeterRows,stock=Number.isSafeInteger(low)&&low>=0;
+ const pnl=financial?.pnl,valid=pnl?.verified===true&&Number.isSafeInteger(pnl.finalProfitKopecks);
+ const profit=valid?pnl.finalProfitKopecks:financial?.management?.profitKopecks;
+ return {queue,need,full,low,stock,pnl,valid,profit}
+}
+function issues(){
+ const {queue,need,full,low,stock,valid}=snapshot();
+ const list=[];
+ for(const x of waiting())list.push(line('Просрочен заказ · '+x.product,btn('Открыть','edit:'+x.id,true),x.customer+' · срок '+nice(x.deadline)));
+ for(const t of tasks())list.push(line(t.product,btn('Задача','edit:'+t.id),[t.person,nice(t.deadline)].filter(Boolean).join(' · ')));
+ if(!queue||!full||need)list.push(line('Очередь заказов',link('orders','Проверить',true),!queue?'Сохранённая очередь не загружена.':(need+' требуют уточнения. '+(!full?'Охват неполный.':''))));
+ if(!stock||low>0||!inventory?.complete)list.push(line('Запас материалов',link('warehouse/low','Открыть склад'),stock?low+' строк с остатком ниже 40 м. '+(!inventory.complete?'Выборка неполная.':''):'Для проверки порога 40 м загрузите остатки.'));
+ if(!valid)list.push(line('Финансовая сверка',link('finance','Сверить'),'Итог за выбранный период пока не подтверждён.'));
+ return list
+}
+function chart(){
+ const points=[],a=register().filter(o=>o.stage!=='Отменён');
+ for(let i=chartDays-1;i>=0;i--){const date=new Date(Date.parse(today())-i*86400000).toISOString().slice(0,10);points.push([date,a.filter(o=>o.created===date).length])}
+ const max=Math.max(1,...points.map(x=>x[1]));
+ return box('Прямые обращения',spread('<p>По дате создания · без отмен</p>',buttons(...[7,14,30].map(x=>btn(x+' дн.','chart:'+x,x===chartDays))))+(ready?'<div class="amount">'+sum(points,x=>x[1])+'</div><div class="plot">'+points.map(([day,n])=>'<i class="'+(n?'':'empty')+'" style="height:'+(n?n/max*100:2)+'%" title="'+nice(day)+' · '+n+'"></i>').join('')+'</div>'+spread('<small>'+nice(points[0][0])+'</small>','<small>Сегодня</small>'):'<p>'+e(state)+'</p>')+buttons(link('cehSales','Открыть продажи'),btn('Новая заявка','new:order',true)))
+}
+function home(){
+ const {queue,full,need,stock,low,pnl,valid,profit}=snapshot(),known=Number.isSafeInteger(profit);
+ const daily=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Samara',weekday:'long',day:'numeric',month:'long'}).format(new Date());
+ const alerts=issues(),month=pnl?.month||$('#ceoMonth')?.value||'Выбранный месяц';
+ const detail=ready?'Прямые заказы в работе — '+register().filter(active).length+'. Просрочено — '+waiting().length+'.':state+'.';
+ const income='<section class="panel2 green">'+spread('<b>'+(valid?'Чистая прибыль':'Расчётная прибыль')+'</b>','<small>'+e(month)+'</small>')+'<div class="amount">'+rub(profit)+'</div><p>'+(valid?'Сверка завершена':known?'Предварительно · сверка не завершена':'Нужны данные финансовой сводки')+'</p>'+(known?meter(profit/500000)+'<small>Цель 500 000 ₽ · '+Math.round(profit/500000)+'%</small>':'')+buttons(link('finance'),btn('Период','period'))+'</section>';
+ const summary='<section class="panel2 main2"><small>АвтоСклад63 · '+e(daily)+'</small><h1>'+(ready?'Добрый день, Антон':'Рабочий кабинет')+'</h1><p>'+e(detail)+'</p>'+buttons(btn('Сводка Георгия','geo',true),link('cehMap'))+'<div class="line">'+link('cehSales','Заявки')+link('orders')+link('production','Цех')+link('warehouse')+link('finance')+'</div></section>';
+ return '<div class="grid hero">'+summary+income+'</div><div class="grid four">'+tile('orders','Маркетплейсы и каналы',queue?.length??'—',queue?(full?'Активны или на уточнении':'Неполная выборка'):'Очередь не загружена','teal')+tile('cehDirect','Прямые заказы',ready?register().filter(active).length:'—','Собственный журнал','blue')+tile('warehouse/low','Материалы ниже 40 м',stock?low:'—',stock?(inventory.complete?'Строк ниже порога':'Неполная выборка'):'Открыть остатки','pink')+tile('orders','Требуют уточнения',need??'—','В загруженной очереди')+'</div>'+pair(chart(),box('Решите сегодня',alerts.slice(0,4).join('')||'<p>По загруженным данным замечаний нет.</p>'))+buttons(link('cehTasks','Все задачи и проверки'),link('agents'),link('connections'),btn('Обновить журнал','reload'))
+}
+const mapItems=[
+ ['cehAds','Расходы на рекламу','Обращения','Конверсия','Контент-завод'],
+ ['cehSales','Принять заявку','Уточнить товар','Назначить срок','Оформить заказ'],
+ ['cehPeople','Найти клиента','История заказов','Суммы и оплаты','Повторное обращение'],
+ ['orders','Очередь каналов','Проверить склад','Раскрой и пошив','Отгрузка'],
+ ['cehStaff','Ответственные','Загрузка','Сроки','Сдельный расчёт'],
+ ['cehDocs','Предложение','Договор','Счёт','Накладная'],
+ ['finance','Сверка каналов','Себестоимость','Налог','Итог периода'],
+ ['analytics','Продажи по SKU','Возвраты','Расходы','План рекламы']
+];
+function map(){return '<div class="map2">'+mapItems.map(([r,...a],i)=>'<a class="tile" href="#'+r+'" style="--tone:'+['#ffa966','#ff938c','#c199ff','#6bdebb','#f797c5','#cfdae4','#e5d16e','#91cfff'][i]+'"><b>'+titles[r]+'</b>'+a.map(t=>'<small>'+t+'</small>').join('')+'</a>').join('')+'<button class="phone2 green" data-do="geo"><strong>Георгий</strong>Сводка и решения</button></div>'+buttons(link('production'),link('warehouse'),link('agents'),link('contentFactory'),link('connections'))}
+const empty=t=>'<p>'+e(ready?t:state)+'</p>';
+const directNote='<p>Заявки и продажи вне маркетплейсов. Записи этого журнала не изменяют МойСклад и финансовые отчёты каналов.</p>';
+function orderLine(x){
+ return '<div class="entry2">'+spread('<h3>'+e(x.product)+' · '+x.count+' шт.</h3>','<b class="'+(late(x)?'warn':'ok')+'">'+e(x.stage)+'</b>')+'<p>'+e([x.customer,x.channel,x.person,nice(x.deadline)].filter(Boolean).join(' · '))+'</p>'+meter((stages.indexOf(x.stage)+1)*12.5)+spread('<small>'+rub(total(x))+' · оплачено '+rub(x.paid)+'</small>',buttons(btn('Карточка','edit:'+x.id,true),btn('Документы','doc:'+x.id)))+'</div>'
+}
+function filtered(){return register().filter(x=>(!filter||x.stage===filter)&&[x.customer,x.product,x.channel,x.person].join(' ').toLowerCase().includes(search.toLowerCase()))}
+function orderList(){return filtered().map(orderLine).join('')||empty('Нет подходящих записей.')}
+function sales(){return directNote+buttons(btn('Новая заявка','new:order',true),link('orders','Заказы каналов'),link('production'),link('warehouse'))+'<br><section class="panel2"><div class="formgrid"><label>Поиск<input id="cxSearch" placeholder="Клиент, товар или канал" value="'+e(search)+'"></label><label>Этап<select id="cxStep"><option value="">Все этапы</option>'+stages.map(s=>'<option '+(s===filter?'selected':'')+'>'+s+'</option>').join('')+'</select></label></div><div id="cxList">'+orderList()+'</div></section>'}
+function customers(){return box('История прямых заказов',buttons(btn('Добавить заявку','new:order',true))+([...group('customer',register())].map(([n,rows])=>{
+ const activeRows=rows.filter(x=>!['Заявка','Отменён'].includes(x.stage));
+ return '<details class="entry2"><summary>'+e(n)+' · '+rows.length+' зап. · '+rub(sum(activeRows,total))+' по принятым заказам</summary>'+buttons(btn('Повторная заявка','repeat:'+rows[0].id),btn('Черновик сообщения','message:'+rows[0].id))+rows.map(orderLine).join('')+'</details>'
+ }).join('')||empty('Клиенты появятся после создания первой заявки.')))}
+function staff(){
+ const list=[...group('person',register().filter(x=>x.stage!=='Отменён'))].map(([n,rows])=>{
+ const done=rows.filter(x=>x.stage==='Отгружен'),open=rows.filter(active);
+ return '<details class="entry2"><summary>'+e(n||'Не назначено')+' · в работе '+open.length+' · просрочено '+open.filter(late).length+'</summary>'+line('По ставкам за отгруженные комплекты',rub(sum(done,x=>x.rate*x.count)),'Все даты · без начисления зарплаты. Без ставки учитывается 0 ₽.')+rows.map(orderLine).join('')+'</details>'
+ }).join('');
+ return pair(box('Распределение прямых заказов',list||empty('В карточке заказа укажите исполнителя и ставку.')),box('Команда',buttons(link('agents','Сотрудники и ИИ-агенты',true),link('cehTasks'),link('departments'),link('workflow'),link('connections'))))
+}
+function marketing(){
+ const ads=data.filter(x=>x.kind==='ad'),ord=register();
+ const channels=new Set([...ord,...ads].map(x=>x.channel));
+ const rows=[...channels].map(c=>{
+  const spent=sum(ads.filter(x=>x.channel===c),x=>x.unit),leads=ord.filter(x=>x.channel===c),wins=leads.filter(x=>x.stage==='Отгружен').length;
+  return line(c||'Канал не указан',rub(spent),'Заявок за всё время '+leads.length+' · отгружено '+wins+' · стоимость отгрузки '+(wins?rub(Math.round(spent/wins)):'не рассчитана'))
+ }).join('');
+ return pair(box('Прямые каналы',buttons(btn('Учесть рекламу','new:ad',true),link('cehSales'))+(rows||empty('Добавьте расходы и укажите канал в заявке.'))+ads.map(a=>line(a.product,btn(rub(a.unit),'edit:'+a.id),a.channel+' · '+nice(a.created))).join('')),box('Продвижение',buttons(link('contentFactory','Контент-завод',true),link('studio'),link('analytics','Аналитика и ставки'),ext(old+'#vk','ВК-агент'),ext('https://autosklad63-instagram.cpsautoru.workers.dev/panel','Instagram'))))
+}
+function renderCustom(r){
+ const views={cehMap:map,cehSales:sales,cehDirect:sales,cehPeople:customers,cehStaff:staff,cehAds:marketing,
+ cehDocs:()=>box('Документы по прямым заказам','<p>Черновики для проверки и печати. Заполните реквизиты сторон перед использованием.</p>'+buttons(btn('Новый заказ','new:order',true))+(register().filter(activeDoc).map(x=>line(x.customer,btn('Подготовить','doc:'+x.id,true),x.product+' · '+nice(x.created))).join('')||empty('Нет заказов.'))),
+ cehTasks:()=>box('Приоритеты и поручения',buttons(btn('Добавить задачу','new:task',true))+issues().join('')+data.filter(x=>x.kind==='task'&&x.stage==='Готово').map(x=>line('Выполнено · '+x.product,btn('Открыть','edit:'+x.id))).join(''))};
+ return spread('<h1>'+e(pages[r])+'</h1>',link('dashboard'))+status()+views[r]()
+}
+const activeDoc=x=>x.stage!=='Отменён';
+function repaint(){panel.innerHTML=home();if(route()==='cehTasks')draw()}
+function draw(){
+ const r=route(),custom=r.startsWith('ceh')&&Object.hasOwn(pages,r),homePage=['overview','dashboard'].includes(r);
+ for(const x of document.querySelectorAll('.content>.page[data-section^="ceh"]')){x.hidden=x.dataset.section!==r;if(!x.hidden)x.innerHTML=renderCustom(r);else x.replaceChildren()}
+ if(custom)document.querySelectorAll('.content>.page:not([data-section^="ceh"])').forEach(x=>x.hidden=true);
+ if(homePage)$('[data-section="dashboard"]').hidden=false;
+ panel.innerHTML=home();
+ const section=({cehDirect:'orders',overview:'dashboard',production:'orders',warehouse:'orders',ozonFinance:'finance',wbFinance:'finance',ozonProfit:'finance',yandexFinance:'finance',agents:'cehStaff',studio:'cehAds',contentFactory:'cehAds'})[r]||r;
+ for(const a of header.querySelectorAll('.nav2 a')){
+  if(a.hash==='#'+section){a.setAttribute('aria-current','page');const bar=a.parentElement;bar.scrollLeft+=a.getBoundingClientRect().left-bar.getBoundingClientRect().left-bar.clientWidth/2+a.clientWidth/2}
+  else a.removeAttribute('aria-current')
+ }
+ document.title=(pages[r]||links[r]||'Обзор')+' · ЦЕХ AI 2.0';
+ const q=$('#cxSearch'),s=$('#cxStep');if(q&&s){q.oninput=s.onchange=()=>{search=q.value;filter=s.value;$('#cxList').innerHTML=orderList()}}
+}
+const field=(name,title,value='',type='text',extra='')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" value="'+e(value)+'" maxlength="180" '+extra+'></label>';
+function edit(x){
+ if(!ready){modal('Доступ к журналу','<p>'+e(state)+'</p>'+buttons(btn('Повторить','reload',true)));return}
+ const is=x.kind==='order',ad=x.kind==='ad',steps=is?stages:['Открыто','Готово'];
+ const num=(k,n,v)=>field(k,n,v/100,'number','min="0" max="1000000000" step="0.01" required');
+ const html='<form id="cxForm"><div class="formgrid">'+(is?field('customer','Клиент или код',x.customer,'text','required'):'')+field('product',is?'Товар и комплектация':ad?'Кампания':'Задача',x.product,'text','required')+(!ad?field('person','Ответственный',x.person)+field('deadline','Срок',x.deadline,'date')+'<label>Этап<select name="stage">'+steps.map(s=>'<option '+(s===x.stage?'selected':'')+'>'+s+'</option>').join('')+'</select></label>':'')+(is||ad?field('channel','Канал',x.channel,'text',ad?'required':'')+num('unit',ad?'Расход, ₽':'Цена за штуку, ₽',x.unit):'')+(is?field('count','Количество',x.count,'number','required min="1" max="10000"')+num('paid','Получено, ₽',x.paid)+num('rate','Ставка за комплект, ₽',x.rate):'')+'<label class="full">Заметка<textarea name="note" maxlength="1200" rows="3">'+e(x.note)+'</textarea></label></div><p>Запись в закрытый журнал ЦЕХ AI. Без отправки сообщений, списаний и изменения отчётов.</p><p class="warn" role="status"></p><div class="buttons"><button class="hot" type="submit">Сохранить</button>'+(is&&x.rev?btn('Документы','doc:'+x.id):'')+'</div></form>';
+ modal(is?'Прямой заказ':ad?'Затраты на рекламу':'Задача',html);
+ const form=$('#cxForm');form.onsubmit=async ev=>{
+  ev.preventDefault();const v={...x,...Object.fromEntries(new FormData(form))},msg=form.querySelector('[role=status]'),submit=form.querySelector('[type=submit]');
+  for(const k of ['paid','unit','rate'])if(typeof v[k]==='string')v[k]=Math.round(Number(v[k])*100);
+  v.count=Number(v.count);for(const k of ['channel','product','customer','person'])v[k]=v[k].trim();
+  if(!v.product||(is&&!v.customer)||v.paid>total(v)){msg.textContent='Проверьте поля и сумму оплаты. Оплата не может превышать стоимость заказа.';return}
+  submit.disabled=true;msg.textContent='Сохраняем…';
+  try{
+   const r=await fetch('/api/ceh/records',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Ceh-Action':'save'},body:JSON.stringify(v),signal:AbortSignal.timeout(18000)});
+   if(!r.ok){msg.textContent=r.status===409?'Запись уже менялась. Закройте карточку и обновите журнал.':r.status===401?'Войдите повторно.':'Сохранение не подтверждено. Проверьте поля и доступ.';return}
+   const {item}=await r.json();if(item?.id!==v.id||item.rev!==v.rev+1)throw Error();
+   if(!ready)return;generation++;data=[item,...data.filter(y=>y.id!==item.id)];search=filter='';if(form.isConnected)d.close();draw()
+  }catch{msg.textContent='Сохранение не подтверждено. Сначала обновите журнал.'}finally{submit.disabled=false}
+ }
+}
+const fresh=kind=>({kind,id:crypto.randomUUID(),rev:0,customer:'',channel:'',product:'',person:'',note:'',stage:kind==='order'?'Заявка':'Открыто',deadline:'',created:today(),unit:0,paid:0,rate:0,count:1});
+function documentFor(x){
+ const types=['Коммерческое предложение','Договор поставки','Счёт','Накладная'];
+ modal('Документы',buttons(...types.map((t,i)=>btn(t,'paper:'+i)))+'<div id="cxPaper" class="sheet2"></div><p>Можно отредактировать текст перед печатью. Правки остаются в этом окне.</p>'+buttons(btn('Печать или PDF','print',true)));
+ const paper=$('#cxPaper');paper.contentEditable='plaintext-only';
+ const fill=i=>{paper.innerText=[types[i]+' · '+x.id.slice(0,8).toUpperCase()+' · '+nice(today()),'','Поставщик ____________________','Заказчик — '+x.customer,'',['Предлагаем изготовить следующую продукцию.','Поставщик обязуется изготовить и передать продукцию, заказчик — принять и оплатить её.','Основание — заказ от '+nice(x.created),'Передача продукции по заказу от '+nice(x.created)][i],x.product+' · '+x.count+' шт. × '+rub(x.unit),'Итого '+rub(total(x)),i===2?'К оплате '+rub(total(x)-x.paid):'Срок — '+nice(x.deadline),'',i===3?'Передал __________  Получил __________':'Реквизиты, условия и подписи _____________________','','Черновик · проверить реквизиты и условия'].join('\n')};
+ d.querySelectorAll('[data-do^="paper:"]').forEach((b,i)=>b.onclick=()=>fill(i));fill(0)
+}
+function geo(){
+ const {need,low,profit,valid}=snapshot();
+ modal('Георгий · Сводка','<p>По данным, загруженным в офис. Информация обновляется при чтении источников.</p>'+line('Прибыль',rub(profit),valid?'Подтверждено':'Финальная сверка не завершена')+line('Уточнить заказы',need??'—')+line('Материалы ниже 40 м',low??'—')+line('Прямые заказы с просрочкой',ready?waiting().length:'—')+issues().slice(0,3).join('')+buttons(btn('Спросить о WB и Ozon','ask',true),link('cehTasks','Все проверки')))
+}
+function handle(ev){
+ const a=ev.target.closest('.cx a');if(a&&d.contains(a))d.close();
+ const b=ev.target.closest('.cx [data-do]');if(!b)return;
+ const [cmd,id]=b.dataset.do.split(':'),x=data.find(y=>y.id===id);
+ if(cmd==='close')d.close();
+ if(cmd==='reload'){d.close();load()}
+ if(cmd==='geo')geo();
+ if(cmd==='ask'){d.close();location.hash='orchestrator'}
+ if(cmd==='chart'){chartDays=Number(id);repaint()}
+ if(cmd==='period'){const old=$('#cxOld');old.open=true;$('#ceoMonth')?.scrollIntoView({block:'center'});$('#ceoMonth')?.focus()}
+ if(cmd==='menu')modal('ЦЕХ AI 2.0',buttons(...Object.keys(pages).map(r=>link(r)))+line('Инструменты')+buttons(...Object.keys(links).filter(r=>r!=='orchestrator').map(r=>link(r)),ext(old+'#vk','ВК-агент'),btn('Быстрые ссылки','sidebar'),btn('Поделиться демо','share',true)));
+ if(cmd==='sidebar'){d.close();$('#sidebar').classList.add('open');shade.hidden=false;$('#cxClose').focus()}
+ if(cmd==='share')modal('Знакомство с ЦЕХ AI','<p>Эту ссылку можно пересылать. В ней только вымышленные примеры. Доступа к рабочему офису у посетителей нет.</p><label>Открытая демонстрация<input id="cxUrl" readonly value="'+e(C)+'"></label>'+buttons(btn('Копировать ссылку','copy',true),ext(C,'Посмотреть демо')));
+ if(cmd==='copy'){navigator.clipboard?.writeText(C).then(()=>b.textContent='Скопировано').catch(()=>$('#cxUrl').select());$('#cxUrl').select()}
+ if(cmd==='new')edit(fresh(id));
+ if(cmd==='edit'&&x)edit(x);
+ if(cmd==='repeat'&&x)edit({...fresh('order'),customer:x.customer,channel:x.channel,product:x.product});
+ if(cmd==='doc'&&x)documentFor(x);
+ if(cmd==='print'){document.body.classList.add('print2');window.print();document.body.classList.remove('print2')}
+ if(cmd==='message'&&x)modal('Черновик для клиента','<label>Текст для проверки<textarea rows="5">'+e('Добрый день! Ранее вы заказывали у нас '+x.product+'. Как вам покупка? Если понадобятся ещё комплекты, подберём варианты.')+'</textarea></label><p>Сообщение не отправлено.</p>');
+ if(cmd==='ledger'){const rows=register().filter(x=>!['Заявка','Отменён'].includes(x.stage));modal('Прямые заказы','<p>За всё время. Отдельно от отчётов маркетплейсов.</p>'+(ready?line('Стоимость заказов',rub(sum(rows,total)))+line('Оплачено',rub(sum(rows,x=>x.paid)))+line('Осталось получить',rub(sum(rows,x=>total(x)-x.paid)))+rows.filter(x=>x.paid<total(x)).map(orderLine).join(''):empty('')))}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();

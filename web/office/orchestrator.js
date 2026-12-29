@@ -22,9 +22,9 @@
       if(res.status===403){setStatus('Доступ разрешён только владельцу.');return;}
       if(!res.ok){setStatus('Проверка подключения недоступна.');return;}
       setStatus(data.enabled
-        ?'Оркестратор подключён · только чтение · WB и Ozon'
+        ?'Георгий подключён · только чтение · WB и Ozon'
         :'Сервер готов. Для ответов требуется секрет OPENAI_API_KEY в Cloudflare.');
-    }catch{setStatus('Нет связи с сервисом Оркестратора.');}
+    }catch{setStatus('Нет связи с сервисом Георгия.');}
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();
