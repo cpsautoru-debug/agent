@@ -1,0 +1,11 @@
+import {deriveSadOrderIncomeOnly} from '../../web/office/yandex-dashboard-evidence.mjs';
+import assert from 'node:assert/strict';
+const month='2026-11',row={sheet:'services_and_orders_margin.json',isOrderMarginSource:true,rows:3,ordersWithIds:3,duplicateOrderIds:0,recognizedShopRows:3,groupingStatus:'verified_campaign_or_shop_name',sumFields:{incomeWithoutServices:{present:3,invalid:0,totalKopecks:123456}},shops:[{partnerId:149082506,rows:3,amounts:{incomeWithoutServices:123456}}]};
+const wrap=s=>({code:'yandex_report_archive_audited',readOnly:true,changedRecords:0,financeProfitVerified:false,sheets:[s]});
+assert.equal(deriveSadOrderIncomeOnly(month,wrap(row)).incomeKopecks,123456);
+assert.equal(deriveSadOrderIncomeOnly(month,wrap(row)).netProfitKopecks,null);
+assert.equal(deriveSadOrderIncomeOnly(month,wrap({...row,recognizedShopRows:2})).status,'unavailable');
+assert.equal(deriveSadOrderIncomeOnly(month,wrap({...row,shops:[{...row.shops[0],partnerId:149106500}]})).status,'unavailable');
+assert.equal(deriveSadOrderIncomeOnly(month,wrap({...row,duplicateOrderIds:1})).status,'unavailable');
+assert.equal(deriveSadOrderIncomeOnly('2026-09',wrap(row)).status,'unavailable');
+console.log('SAD partial evidence PASS');

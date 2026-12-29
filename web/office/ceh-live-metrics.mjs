@@ -16,7 +16,7 @@ export function channelEvidence(financial,month){
   ['management_calculated','management_direct_calculated','management_direct_provisional'].includes(ya?.status)&&Number.isSafeInteger(ya.operatingProfitKopecks)?
     result('Яндекс Маркет · САД',ya.operatingProfitKopecks,'Операционный результат · предварительно'):
     Number.isSafeInteger(known('yandex'))?result('Яндекс Маркет · САД',known('yandex'),'После прямых затрат · до общих расходов'):
-    y?.month===month&&Number.isSafeInteger(y.incomeKopecks)?result('Яндекс Маркет · САД',y.incomeKopecks,'После услуг Яндекса · до себестоимости, НЕ прибыль'):
+    y?.month===month&&Number.isSafeInteger(y.incomeKopecks)?result('Яндекс Маркет · САД',y.incomeKopecks,y.partial?'По архиву заказов после включённых услуг · нет сверки платежей и себестоимости, НЕ прибыль':'После услуг Яндекса · до себестоимости, НЕ прибыль'):
     result('Яндекс Маркет · САД',null,'Ожидаем актуальные финансовые отчёты')
  ];
 }

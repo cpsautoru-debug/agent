@@ -41,6 +41,16 @@ export function deriveYandexDashboardEvidence(month,sources){
   evidence:'incomeWithoutServices from audited Yandex order-margin sheet; all 3 official reports read-only',
   meaning:'Доход по заказам после уже включённых услуг Яндекса. Не выручка до комиссий, не выплата и не чистая прибыль ИП.'};
 }
+export function deriveSadOrderIncomeOnly(month,archive){
+ const unavailable={month,status:'unavailable',incomeKopecks:null,netProfitKopecks:null,reason:'order_archive_incomplete'};
+ if(!MONTH.test(month)||month<'2026-10'||archive?.code!=='yandex_report_archive_audited'||archive.readOnly!==true||archive.changedRecords!==0||archive.financeProfitVerified!==false||!Array.isArray(archive.sheets))return unavailable;
+ const sheets=archive.sheets.filter(s=>s.isOrderMarginSource===true&&s.sheet==='services_and_orders_margin.json');
+ if(sheets.length!==1)return unavailable;
+ const s=sheets[0],v=s.sumFields?.incomeWithoutServices,rows=s.rows,shop=s.shops?.[0];
+ if(!safeInt(rows)||rows<=0||s.ordersWithIds!==rows||s.duplicateOrderIds!==0||s.recognizedShopRows!==rows||s.groupingStatus!=='verified_campaign_or_shop_name'||s.shops?.length!==1||shop?.partnerId!==149082506||shop.rows!==rows||v?.present!==rows||v.invalid!==0||!safeInt(v.totalKopecks)||shop.amounts?.incomeWithoutServices!==v.totalKopecks)return unavailable;
+ return {month,status:'order_income_partial',incomeKopecks:v.totalKopecks,orders:rows,netProfitKopecks:null,reason:'only_order_margin_archive_verified'};
+}
+
 export function rememberYandexDashboardEvidence(snapshot){
  if(!snapshot||!MONTH.test(snapshot.month)||
   snapshot.status!=='order_income_verified'||
@@ -89,7 +99,7 @@ export async function loadYandexDashboardEvidence({
    }
   }catch{/* No fabricated value if D1 or owner session is unavailable. */}
  }
- if(ids.some(id=>!id))
+ if(!ids[0])
   return {month,status:'unavailable',incomeKopecks:null,
    netProfitKopecks:null,reason:'verified_report_ids_missing'};
  const k=month+':'+ids.join(':');
@@ -99,17 +109,20 @@ export async function loadYandexDashboardEvidence({
  if(pending.has(k))return pending.get(k);
  const work=(async()=>{
   try{
-   const responses=await Promise.all(ids.map(id=>fetcher(
-    '/api/yandex/report-audit?reportId='+encodeURIComponent(id),{
-    method:'GET',credentials:'same-origin',cache:'no-store',
-    signal:AbortSignal.timeout(30000),
-    headers:{accept:'application/json'}})));
-   if(responses.some(r=>!r.ok))
-    return {month,status:'unavailable',incomeKopecks:null,
-     netProfitKopecks:null,reason:'owner_source_unavailable'};
-   const data=await Promise.all(responses.map(r=>r.json()));
+   const data=await Promise.all(ids.map(async id=>{
+    if(!id)return null;
+    try{const r=await fetcher('/api/yandex/report-audit?reportId='+encodeURIComponent(id),{
+     method:'GET',credentials:'same-origin',cache:'no-store',
+     signal:AbortSignal.timeout(30000),headers:{accept:'application/json'}});
+     return r.ok?await r.json():null;
+    }catch{return null;}
+   }));
    const source=Object.fromEntries(TYPES.map((type,i)=>[type,data[i]]));
-   const evidence=deriveYandexDashboardEvidence(month,source);
+   let evidence=deriveYandexDashboardEvidence(month,source);
+   if(evidence.status!=='order_income_verified'){
+    const partial=deriveSadOrderIncomeOnly(month,source.orders);
+    if(partial.status==='order_income_partial')evidence=partial;
+   }
    if(evidence.status==='order_income_verified'&&
       typeof window!=='undefined'&&
       typeof window.dispatchEvent==='function')
@@ -117,6 +130,8 @@ export async function loadYandexDashboardEvidence({
      detail:{month,sources:source}}));
    if(evidence.status==='order_income_verified'){
     rememberYandexDashboardEvidence(evidence);
+    cache.set(k,{time:Date.now(),value:evidence});
+   }else if(evidence.status==='order_income_partial'){
     cache.set(k,{time:Date.now(),value:evidence});
    }
    return evidence;

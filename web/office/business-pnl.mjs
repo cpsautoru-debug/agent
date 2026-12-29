@@ -3,7 +3,7 @@ import {summarizeOzonProvisionalProfit} from './ozon-provisional-profit.mjs';
 import {validateDashboardWbMonth} from './wb-month-settlement-ui.mjs';
 import {financeRateBps,displayRate} from './channel-finance-metrics.mjs';
 import {loadYandexDashboardEvidence,deriveYandexDashboardEvidence}
- from './yandex-dashboard-evidence.mjs';
+ from './yandex-dashboard-evidence.mjs?v=20261229-sad-partial';
 import {yandexPnlCardMetric} from './yandex-pnl-card.mjs?v=20261124-margin-first';
 import {loadYandexCostSnapshot} from './yandex-snapshot-dashboard.mjs?v=20261125-order-id-delivery-cohort';
 import {applyYandexCostToChannels} from './marketplace-channel-scope.mjs?v=20261125-order-id-delivery-cohort';
@@ -494,10 +494,12 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
  if(!root||!monthInput||!refresh)return false;
  let serial=0,lastRender=null;
  function yandexInterim(evidence,sourceNotes,interim){
-  if(evidence?.status!=='order_income_verified'||
+  if(!['order_income_verified','order_income_partial'].includes(evidence?.status)||
      evidence.month!==monthInput.value)return;
+  if(interim.yandex?.partial===false&&evidence.status==='order_income_partial')return;
   interim.yandex={month:evidence.month,
-   incomeKopecks:evidence.incomeKopecks,orders:evidence.orders};
+   incomeKopecks:evidence.incomeKopecks,orders:evidence.orders,partial:evidence.status==='order_income_partial'};
+  if(interim.yandex.partial){sourceNotes.yandex='По единственному сверённому архиву заказов САД, после включённых услуг. Платежи, прочие услуги и себестоимость не сверены; не прибыль.';return;}
   sourceNotes.yandex=(evidence.serviceAuditComplete&&
    evidence.paymentAuditComplete?
     'Три финансовых архива проверены. ':
@@ -723,7 +725,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
  });
  window.addEventListener('yandex-auto-jobs-updated',()=>{
   const month=monthInput.value;
-  if(!lastRender||lastRender.month!==month||lastRender.interim.yandex)return;
+  if(!lastRender||lastRender.month!==month||lastRender.interim.yandex?.partial===false)return;
   void loadYandexDashboardEvidence({month,fetcher}).then(refreshYandexPanel);
  });
  refresh.addEventListener('click',load);
