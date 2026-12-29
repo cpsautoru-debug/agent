@@ -1,4 +1,4 @@
-import {channelEvidence} from './ceh-live-metrics.mjs?v=20261229-live';
+import {channelEvidence} from './ceh-live-metrics.mjs?v=20261229-sad-partial';
 const $=s=>document.querySelector(s);
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(new Date());
