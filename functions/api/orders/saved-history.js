@@ -33,7 +33,7 @@ export function historyPayload(rows,filter){
 }
 export async function onRequestGet({request,env}){
  const url=new URL(request.url);
- if(url.origin!==ORIGIN||url.pathname!==PATH)return reply(400,{code:'invalid_scope'});
+ if(url.origin!==(env?.OFFICE_RUNTIME_ORIGIN||ORIGIN)||url.pathname!==PATH)return reply(400,{code:'invalid_scope'});
  let spec;try{spec=querySpec(url.searchParams);}catch{return reply(400,{code:'invalid_filter'});}
  if(!env?.OFFICE_SESSION_SECRET||!env.OFFICE_ALLOWED_EMAIL||!env.OZON_FINANCE_DB)return reply(503,{code:'owner_auth_unavailable'});
  let sub;try{sub=await verifySession(request,env.OFFICE_SESSION_SECRET);}catch{}

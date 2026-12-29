@@ -26,8 +26,8 @@ const STALE_MS=24*60*60*1000;
 export const CRON_HEALTH_MS=20*60*1000;
 const LIMIT=20;
 
-export function validateAutoStatusScope(url){
-  if(url.origin!==ORIGIN||url.pathname!==PATH||url.hash||
+export function validateAutoStatusScope(url,origin=ORIGIN){
+  if(url.origin!==origin||url.pathname!==PATH||url.hash||
      [...url.searchParams.keys()].length!==0)
     throw Error('invalid_auto_status_scope');
 }
@@ -185,7 +185,7 @@ export function normalizeGenerationDrift(raw,generation,checked){
 export function createProductionAutoStatusHandler({now=Date.now}={}){
   return async function({request,env}){
     if(request.method!=='GET')return json(405,{code:'method_not_allowed'});
-    try{validateAutoStatusScope(new URL(request.url));}
+    try{validateAutoStatusScope(new URL(request.url),env?.OFFICE_RUNTIME_ORIGIN||ORIGIN);}
     catch{return json(400,{code:'invalid_auto_status_scope'});}
     if(!env?.OFFICE_SESSION_SECRET||!env.OFFICE_ALLOWED_EMAIL||!env.OZON_FINANCE_DB)
       return json(503,{code:'owner_auth_unavailable'});

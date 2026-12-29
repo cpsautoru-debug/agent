@@ -4,6 +4,7 @@ import {isAbsolute,dirname,resolve,relative} from 'node:path';
 import {initDb} from './sqlite-d1.mjs';
 import {createOwner} from './local-auth.mjs';
 import {createRuApplication} from './app.mjs';
+import {openSnapshots} from './office-mirror.mjs';
 // Never use a Cloudflare D1 binding or forwarded request host here.
 const required=process.env.CRM_RU_HOST_CONFIRMED==='YES'&&process.env.CRM_RU_DB_PATH&&process.env.CRM_PUBLIC_ORIGIN&&process.env.CRM_SESSION_SECRET;
 if(!required)throw Error('Confirm physical RU DB/backups and HTTPS host before running.');
@@ -16,7 +17,9 @@ if(process.argv[2]==='provision-owner'){
  // Password passed via stdin from secure local operator, never argv.
  const login=process.argv[3],password=readFileSync(0,'utf8').replace(/[\r\n]+$/,'');createOwner(db,login,password);console.log('Local owner provisioned.');db.close();process.exit(0)
 }
-const config={locationConfirmed:true,origin:process.env.CRM_PUBLIC_ORIGIN,secret:process.env.CRM_SESSION_SECRET,
+const mirror=process.env.CRM_OFFICE_MIRROR==="YES";
+const paths=mirror&&process.env.CRM_OFFICE_SNAPSHOT_PATHS?JSON.parse(process.env.CRM_OFFICE_SNAPSHOT_PATHS):{};
+const config={locationConfirmed:true,origin:process.env.CRM_PUBLIC_ORIGIN,secret:process.env.CRM_SESSION_SECRET,officeMirror:mirror,officeSnapshots:mirror?openSnapshots(paths,process.env.CRM_OFFICE_SNAPSHOT_DIR):{},
  autoskladSecret:process.env.CEH_AUTOSKLAD_WEBHOOK_SECRET,vestaSecret:process.env.CEH_VESTA_WEBHOOK_SECRET,vestaHosts:process.env.CEH_VESTA_HOSTS};
 const app=createRuApplication({db,config}),expectedHost=new URL(config.origin).host;
 const server=createServer(async(req,res)=>{
