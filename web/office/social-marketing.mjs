@@ -47,7 +47,8 @@ function render(target,data){
   }else{
    card.append(row('Подтверждённые публикации в выборке',fmt(c.posts)));
    for(const k of Object.keys(labels))card.append(p(metricText(c.metrics,k,c.posts)));
-   card.append(p('Просмотры, реакции, комментарии, репосты, подписчики: Нет данных — доступ к статистике не проверен.'));
+   if(c.type==='telegram-channel')card.append(p('Публичные просмотры/подписчики — отдельная выборка ниже; реакции, комментарии, репосты: Нет данных.'));
+   else card.append(p('Просмотры, реакции, комментарии, репосты, подписчики: Нет данных — доступ к статистике не проверен.'));
   }
   card.append(p('Последнее измерение: '+dt(c.latestObservation)));
   cards.append(card);
@@ -56,6 +57,31 @@ function render(target,data){
  if((data.linkOnly||[]).length){const more=element('section','','panel2');more.append(head('Другие известные сообщества (ссылки)'));
  for(const c of data.linkOnly)more.append(link(c.url,c.label),p('Подключение аналитики и совпадение с числовым ID группы не подтверждены.'));
  target.append(more)}
+ const pub=data.publicTelegram;
+ if(pub){
+  const box=element('section','','panel2');box.append(head('Telegram · открытые счётчики'));
+  box.append(p('Только официальный публичный предпросмотр @autosklad63_tlt: подписчики и накопительные просмотры доступных постов. Это не уникальный охват, не дневной прирост и не весь канал.'));
+  const source=s=>s==='telegram_public_preview'?'Официальный публичный предпросмотр (сервер)':'Официальный публичный предпросмотр (сведения владельца / браузер)';
+  const latest=pub.latest,run=pub.lastCollector;
+  const status={observed:'Снимок сохранён',started:'Проверка прервана или ещё выполняется',preview_unavailable:'Публичная страница недоступна, повтор не выполнялся',storage_failed:'Сохранение не подтверждено'};
+  box.append(p('Ежедневная проверка сервера: '+(run?(status[run.status]||'Статус не подтверждён')+' · '+dt(run.checkedAt):'Не подтверждена')));
+  if(!pub.available)box.append(p('Хранилище публичных наблюдений пока недоступно. Неизвестные данные не считаются нулём.'));
+  else if(!latest)box.append(p('Нет сохранённых публичных наблюдений за выбранный период.'));
+  else {
+   box.append(row('Подписчики',fmt(latest.subscribers)+' · '+dt(latest.observedAt)),p(source(latest.source)));
+   const known=latest.posts.filter(x=>Number.isSafeInteger(x.views)).length;
+   box.append(p('Счётчики просмотров: '+known+' из '+latest.posts.length+' постов в снимке'+(latest.truncated?' · выборка ограничена':'')+'.'));
+   list(box,'Последний снимок: просмотры отдельных постов',latest.posts,x=>{
+    const item=element('article','','entry2');item.append(link('https://t.me/autosklad63_tlt/'+x.id,'Пост №'+x.id),p('Просмотры: '+fmt(x.views)+' · Дата поста: '+dt(x.publishedAt)));return item;
+   },'Нет доступных постов.');
+   list(box,'Дневные снимки подписчиков и просмотров',pub.snapshots||[],s=>{
+    const item=element('article','','entry2');item.append(head(day(s.day)+' · '+source(s.source),'h4'),p('Подписчики: '+fmt(s.subscribers)+' · Измерено '+dt(s.observedAt)));
+    const vals=s.posts.map(x=>{const l=link('https://t.me/autosklad63_tlt/'+x.id,'#'+x.id+' · '+fmt(x.views));return l});const wrap=element('div','','buttons');wrap.append(...vals);item.append(wrap);return item;
+   },'Нет сохранённых дневных снимков.');
+  }
+  if(pub.truncated)box.append(p('Дневная история ограничена; неполный период.'));
+  target.append(box);
+ }
  const name=key=>channels.find(c=>c.key===key)?.label||key;
  list(target,'По дням — подтверждения и записанные измерения',data.daily,d=>{
   const x=element('article','','entry2');x.append(head(day(d.day)+' · '+name(d.channelKey),'h4'),p('Записи о публикации: '+fmt(d.receipts)+' · Постов с наблюдениями: '+fmt(d.observedPosts)));
@@ -77,7 +103,7 @@ function render(target,data){
 export function mountSocialMarketing(root,options={}){
  if(!root)return Promise.resolve();
  root.replaceChildren();
- const title=element('h2','Социальные сети и боты'),intro=p('Единый обзор Telegram-канала, клиентского бота и ВКонтакте. Дневная история строится по реальным наблюдениям; запросы за статистикой к провайдерам пока не включены.');
+ const title=element('h2','Социальные сети и боты'),intro=p('Единый обзор Telegram-канала, клиентского бота и ВКонтакте. Дневная история строится по реальным наблюдениям. Открытые счётчики Telegram отделены от охвата и рекламы.');
  const actions=element('div','','buttons'),select=element('select');select.setAttribute('aria-label','Период социальных сетей');
  for(const n of [7,14,30]){const option=element('option',n+' дней');option.value=String(n);select.append(option)}select.value=String(selectedDays);
  const refresh=element('button','Обновить сводку');refresh.type='button';actions.append(select,refresh);
