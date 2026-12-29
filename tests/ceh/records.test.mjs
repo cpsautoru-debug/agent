@@ -5,7 +5,7 @@ import {createSession} from '../../functions/api/auth/session.js';
 import {onRequest} from '../../functions/api/ceh/records.js';
 const db=new DatabaseSync(':memory:');
 db.exec("CREATE TABLE office_authorized_users(google_sub text,email text,role text);INSERT INTO office_authorized_users VALUES('fixture','fixture@example.invalid','owner')");
-const env={OFFICE_SESSION_SECRET:crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'fixture@example.invalid',OZON_FINANCE_DB:{prepare(sql){
+const env={CEH_PERSONAL_DATA_LOCATION:'RU_LOCAL',CEH_CRM_RUNTIME:'ru-local',CEH_WORKSPACE_ORIGIN:'https://example.invalid',OFFICE_SESSION_SECRET:crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'fixture@example.invalid',OZON_FINANCE_DB:{cehLocalSqlite:true,prepare(sql){
  const query=db.prepare(sql);let params=[];return {bind(...p){params=p;return this},first:()=>query.get(...params),run:()=>({meta:query.run(...params)}),all:()=>({results:query.all(...params)})}
 }}};
 const cookie=(await createSession('fixture',env.OFFICE_SESSION_SECRET)).split(';')[0];
