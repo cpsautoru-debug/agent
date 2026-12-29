@@ -32,12 +32,16 @@ export async function onRequest(ctx){
  const {request:r,env}=ctx;
  if(!['GET','POST'].includes(r.method))return fail(405,'method');
  const url=new URL(r.url);
+ // Fail closed on the hosted cloud office: staff and documents may contain personal data.
+ // Only the verified Russian local runtime enables this register, never Cloudflare Pages.
+ if(env.CEH_PERSONAL_DATA_LOCATION!=='RU_LOCAL'||env.CEH_CRM_RUNTIME!=='ru-local'||url.protocol!=='https:'||env.CEH_WORKSPACE_ORIGIN!==url.origin)return fail(503,'local_storage_required');
  if(r.method==='POST'&&(r.headers.get('Origin')!==url.origin||r.headers.get('X-Ceh-Action')!=='save'||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')))return fail(403,'origin');
  const auth=await owner(ctx);
  if(auth.status!==200)return fail(auth.status,'owner');
  const db=env.OZON_FINANCE_DB;
  try{
   if(r.method==='GET'){
+   if(url.searchParams.get('capability')==='1')return reply(200,{enabled:true});
    const kind=url.searchParams.get('kind'),after=url.searchParams.get('after')||'';
    if(!kinds.includes(kind)||(after&&!uuid(after)))return fail(400,'filter');
    const {results}=await db.prepare('SELECT id,rev,payload,updated_at FROM ceh_workspace_records WHERE kind=? AND id>? ORDER BY id LIMIT 101').bind(kind,after).all();

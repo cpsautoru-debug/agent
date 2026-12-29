@@ -8,7 +8,7 @@ const db=new DatabaseSync(':memory:');
 db.exec("CREATE TABLE office_authorized_users(google_sub text,email text,role text);INSERT INTO office_authorized_users VALUES('fixture','fixture@example.invalid','owner');INSERT INTO office_authorized_users VALUES('staff','staff@example.invalid','manager');CREATE TABLE ceh_private_register_v2(id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
 const ddl=readFileSync(new URL('../../migrations/office/0003_workspace_records.sql',import.meta.url),'utf8');
 db.exec(ddl);db.exec(ddl); // idempotent migration
-const env={OFFICE_SESSION_SECRET:crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'fixture@example.invalid',OZON_FINANCE_DB:{prepare(sql){
+const env={CEH_PERSONAL_DATA_LOCATION:'RU_LOCAL',CEH_CRM_RUNTIME:'ru-local',CEH_WORKSPACE_ORIGIN:'https://example.invalid',OFFICE_SESSION_SECRET:crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'fixture@example.invalid',OZON_FINANCE_DB:{prepare(sql){
  const query=db.prepare(sql);let params=[];return {bind(...p){params=p;return this},first:()=>query.get(...params),run:()=>({meta:query.run(...params)}),all:()=>({results:query.all(...params)})}
 }}};
 const cookie=(await createSession('fixture',env.OFFICE_SESSION_SECRET)).split(';')[0];
@@ -16,6 +16,14 @@ const staffCookie=(await createSession('staff',env.OFFICE_SESSION_SECRET)).split
 const origin='https://example.invalid';
 const send=(x,query='?kind=employee',headers={})=>onRequest({env,request:new Request(origin+'/api/ceh/workspace-records'+query,{method:x?'POST':'GET',headers:{cookie,origin,'X-Ceh-Action':'save','Content-Type':'application/json',...headers},body:x?JSON.stringify(x):undefined})});
 const employee={id:crypto.randomUUID(),kind:'employee',rev:0,name:'Example',position:'Worker',department:'Test',phone:'+7 123 456',email:'fixture@example.invalid',status:'active',note:'First note'};
+test('Personal-data access is denied on unconfigured/cloud runtime before DB access',async()=>{
+ const unavailable={...env,CEH_PERSONAL_DATA_LOCATION:'RU_LOCAL',CEH_CRM_RUNTIME:'cloud',OZON_FINANCE_DB:{prepare(){throw Error('must not access storage')}}};
+ const blocked=await onRequest({env:unavailable,request:new Request(origin+'/api/ceh/workspace-records?kind=employee',{headers:{cookie}})});
+ assert.equal(blocked.status,503);assert.equal((await blocked.json()).code,'local_storage_required');
+ const wrongOrigin=await onRequest({env:{...env,CEH_WORKSPACE_ORIGIN:'https://different.invalid'},request:new Request(origin+'/api/ceh/workspace-records?kind=employee',{headers:{cookie}})});
+ assert.equal(wrongOrigin.status,503);
+ const cap=await send(null,'?capability=1');assert.deepEqual(await cap.json(),{enabled:true});
+});
 test('Owner protection, validation, persistence and optimistic conflict',async()=>{
  assert.equal((await send(null,'?kind=employee',{cookie:''})).status,401);
  assert.equal((await send(employee,'',{cookie:staffCookie})).status,403);

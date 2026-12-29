@@ -14,6 +14,12 @@ const date=d=>d?String(d).slice(0,10).split('-').reverse().join('.'):'Уточн
 const shownError=r=>r.status===409?'Запись уже изменена. Закройте карточку и обновите список.':
  [401,403].includes(r.status)?'Войдите как владелец офиса.':r.status===422?'Связанный заказ не найден.':
  r.status===400||r.status===413?'Проверьте поля и длину текста.':'Хранилище временно недоступно. Запись не подтверждена.';
+async function responseError(r){
+ const info=await r.json().catch(()=>({}));
+ if(info.code==='local_storage_required')return 'Справочник и документы доступны после подключения защищённого хранилища в России. Здесь персональные данные не сохраняются.';
+ if(info.code==='price_unconfirmed')return priceWarning;
+ return shownError(r)
+}
 function ensureStyles(){
  if(document.querySelector('#cxWorkspaceStyles'))return;
  const css=make('style');css.id='cxWorkspaceStyles';css.textContent='#cxWorkspaceDialog{background:#132e2a;color:#f2fbf8;border:1px solid #52736d;border-radius:20px;width:min(720px,95vw);max-width:95vw;padding:22px;margin:auto;max-height:89dvh;overflow:auto}#cxWorkspaceDialog::backdrop{background:#001310bb;backdrop-filter:blur(5px)}#cxWorkspacePrint{display:none}@media print{body.workspace-print>*:not(#cxWorkspacePrint){display:none!important}body.workspace-print #cxWorkspacePrint{display:block!important;background:#fff;color:#000;font:12pt Arial;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;line-height:1.5}body.workspace-print #cxWorkspaceDialog::backdrop{display:none!important}}';
@@ -36,12 +42,11 @@ function addField(form,name,label,value,{options,multiline=false,type='text',req
 }
 async function fetchPage(kind,after=''){
  const res=await fetch(endpoint+'?kind='+encodeURIComponent(kind)+(after?'&after='+encodeURIComponent(after):''),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(18000)});
- if(!res.ok)throw Error(shownError(res));const v=await res.json();if(!Array.isArray(v.items))throw Error('Ответ хранилища не подтверждён.');return v
+ if(!res.ok)throw Error(await responseError(res));const v=await res.json();if(!Array.isArray(v.items))throw Error('Ответ хранилища не подтверждён.');return v
 }
 async function save(v){
  const res=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Ceh-Action':'save'},body:JSON.stringify(v),signal:AbortSignal.timeout(18000)});
- if(res.status===422){const problem=await res.json().catch(()=>({}));if(problem.code==='price_unconfirmed')throw Error(priceWarning)}
- if(!res.ok)throw Error(shownError(res));
+ if(!res.ok)throw Error(await responseError(res));
  const {item}=await res.json();if(item?.id!==v.id||item.kind!==v.kind||item.rev!==v.rev+1)throw Error('Сохранение не подтверждено.');return item
 }
 const freshEmployee=()=>({kind:'employee',id:crypto.randomUUID(),rev:0,name:'',position:'',department:'',phone:'',email:'',status:'active',note:''});
@@ -89,8 +94,14 @@ function editor(item,reload=()=>{},order=null){
   finally{submit.disabled=false}
  })
 }
-export function openWorkspaceDocument(order,reload=null){
+export async function openWorkspaceDocument(order,reload=null){
  if(!authorized()||order?.kind!=='order'||typeof order.id!=='string')return;
+ const route=location.hash;
+ try{
+  const res=await fetch(endpoint+'?capability=1',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(18000)});
+  if(!res.ok)throw Error(await responseError(res));if((await res.json()).enabled!==true)throw Error('Хранилище не подтвердило доступ.');
+ }catch(err){if(authorized()&&location.hash===route){const dlg=open('Документы');dlg.append(make('p',err?.message||'Хранилище временно недоступно.'))}return}
+ if(!authorized()||location.hash!==route)return;
  const type=types[0];
  editor({kind:'document',id:crypto.randomUUID(),rev:0,orderId:order.id,type,title:type+' · '+order.id.slice(0,8).toUpperCase(),body:orderBody(order,type),status:'draft'},reload||((saved)=>editor(saved,undefined,order)),order)
 }
