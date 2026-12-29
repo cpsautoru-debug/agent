@@ -1,0 +1,86 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {normalizeIncoming,receiptId,validateCrmFields} from '../../functions/api/ceh/crm-core.mjs';
+import {createSession,createCrmSession,verifySession} from '../../functions/api/auth/session.js';
+import {createGoogleCallbackHandler} from '../../functions/api/auth/google/callback.js';
+import {bindApprovedCrmManager,crmIdentity} from '../../functions/api/ceh/crm-auth.mjs';
+import {onRequest as records} from '../../functions/api/ceh/records.js';
+import {onRequest as crm} from '../../functions/api/ceh/crm.js';
+import {onRequest as access} from '../../functions/api/ceh/crm-access.js';
+import {onRequestGet as history} from '../../functions/api/ceh/crm-history.js';
+import {onRequest as webhook} from '../../functions/api/ceh/crm-webhook/[source]/[key].js';
+const origin='https://autosklad63-office-staging.pages.dev';
+const db=new DatabaseSync(':memory:');
+db.exec("CREATE TABLE office_authorized_users(google_sub text,email text,role text);INSERT INTO office_authorized_users VALUES('owner-id','owner@example.invalid','owner')");
+const migration=readFileSync(new URL('../../migrations/office/0002_crm_direct_sales.sql',import.meta.url),'utf8');db.exec(migration);db.exec(migration);
+const env={OFFICE_SESSION_SECRET:'fixtures-only-'+crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'owner@example.invalid',
+CEH_AUTOSKLAD_WEBHOOK_SECRET:'a'.repeat(64),CEH_VESTA_WEBHOOK_SECRET:'b'.repeat(64),CEH_VESTA_HOSTS:'vesta.example.invalid',OZON_FINANCE_DB:{prepare(sql){
+ const q=db.prepare(sql);let p=[];return {bind(...a){p=a;return this},first:async()=>q.get(...p),run:async()=>({meta:q.run(...p)}),all:async()=>({results:q.all(...p)})}
+}}};
+const session=async sub=>(await createSession(sub,env.OFFICE_SESSION_SECRET)).split(';')[0];
+const ownerCookie=await session('owner-id'),managerCookie=(await createCrmSession('mgr-id',env.OFFICE_SESSION_SECRET)).split(';')[0],otherCookie=(await createCrmSession('other-id',env.OFFICE_SESSION_SECRET)).split(';')[0];
+const request=(path,cookie,body,headers={})=>new Request(origin+path,{method:body?'POST':'GET',headers:{Cookie:cookie||'',Origin:origin,'Content-Type':'application/json','X-Ceh-Action':'save',...headers},body:body?JSON.stringify(body):undefined});
+const invoke=(handler,path,cookie,body,headers)=>handler({env,request:request(path,cookie,body,headers)});
+const testLead={externalId:'lead-example',customer:'Synthetic customer',phone:'8 (900) 000-00-00',product:'Example covers',productUrl:'https://autosklad63.ru/catalog/?sku=demo&phone=secret&category=covers',note:'example note'};
+const webhookCall=(source,key,body)=>webhook({env,params:{source,key},request:request('/api/ceh/crm-webhook/'+source+'/'+key,'',body)});
+test('Tilda/website normalization preserves only allowed fields, does not infer payment',async()=>{
+ const x=normalizeIncoming('autosklad63',testLead,{hosts:['autosklad63.ru']});
+ assert.equal(x.phone,'+79000000000');assert.equal(x.productUrl,'https://autosklad63.ru/catalog/?category=covers&sku=demo');assert.equal(x.paid,0);assert.equal(x.priceKnown,false);
+ assert.equal(normalizeIncoming('autosklad63',{...testLead,productUrl:'https://evil.invalid/foo'},{hosts:['autosklad63.ru']}).productUrl,'');
+ assert.throws(()=>normalizeIncoming('autosklad63',{...testLead,phone:'invalid'},{hosts:['autosklad63.ru']}));
+ assert.ok(!validateCrmFields({productUrl:'javascript:alert(1)'}));
+ assert.notEqual(await receiptId('autosklad63','same'),await receiptId('vesta63','same'));
+});
+test('webhooks authenticated, duplicate retries preserve reviewed order, source immutable',async()=>{
+ assert.equal((await webhookCall('autosklad63','wrong',testLead)).status,404);
+ assert.equal((await webhookCall('autosklad63',env.CEH_AUTOSKLAD_WEBHOOK_SECRET,{...testLead,externalId:''})).status,400);
+ const a=await webhookCall('autosklad63',env.CEH_AUTOSKLAD_WEBHOOK_SECRET,testLead);assert.equal(a.status,200);const {id,duplicate}=await a.json();assert.equal(duplicate,false);
+ assert.equal((await invoke(crm,'/api/ceh/crm','')).status,401);
+ let list=(await(await invoke(records,'/api/ceh/records',ownerCookie)).json()).items;const item=list.find(x=>x.id===id);assert.equal(item.customer,testLead.customer);
+ assert.equal((await invoke(records,'/api/ceh/records',ownerCookie,{...item,source:'vesta63'})).status,400);
+ const updated=await invoke(records,'/api/ceh/records',ownerCookie,{...item,stage:'Принят',unit:790000,priceKnown:true});
+ assert.equal(updated.status,200);
+ assert.equal((await(await webhookCall('autosklad63',env.CEH_AUTOSKLAD_WEBHOOK_SECRET,{...testLead,product:'duplicate rewrite'})).json()).duplicate,true);
+ list=(await(await invoke(crm,'/api/ceh/crm',ownerCookie)).json()).items;assert.equal(list.find(x=>x.id===id).stage,'Принят');assert.equal(list.find(x=>x.id===id).product,testLead.product);
+ const hist=await invoke(history,'/api/ceh/crm-history?id='+id,ownerCookie);assert.deepEqual((await hist.json()).items.map(x=>x.stage),['Принят','Заявка']);
+ const t=await webhookCall('vesta63',env.CEH_VESTA_WEBHOOK_SECRET,{tranid:'lead-tilda',Name:'Test',Phone:'+79000000001',product:'Vesta',product_url:'https://vesta.example.invalid/product'});
+ assert.equal(t.status,200);assert.equal(await t.text(),'ok');
+});
+test('manager preapproval, scoped access, CSRF and immediate revoke',async()=>{
+ assert.equal((await crmIdentity(request('/api/ceh/crm',managerCookie),env)).status,403);
+ assert.equal(await bindApprovedCrmManager(env.OZON_FINANCE_DB,{email:'manager@example.invalid',sub:'mgr-id'}),false);
+ assert.equal((await invoke(access,'/api/ceh/crm-access',ownerCookie,{email:'manager@example.invalid',action:'invite'},{Origin:'https://evil.invalid'})).status,403);
+ assert.equal((await invoke(access,'/api/ceh/crm-access',ownerCookie,{email:'manager@example.invalid',action:'invite'})).status,200);
+ assert.equal(await bindApprovedCrmManager(env.OZON_FINANCE_DB,{email:'manager@example.invalid',sub:'mgr-id'}),true);
+ assert.equal(await bindApprovedCrmManager(env.OZON_FINANCE_DB,{email:'manager@example.invalid',sub:'other-id'}),false);
+ assert.equal((await invoke(records,'/api/ceh/records',managerCookie)).status,401);
+ assert.equal(await verifySession(request('/api/auth/me',managerCookie.replace('__Host-ceh_crm_session','__Host-office_session')),env.OFFICE_SESSION_SECRET),null);
+ assert.equal((await invoke(access,'/api/ceh/crm-access',managerCookie)).status,403);
+ assert.equal((await invoke(crm,'/api/ceh/crm',otherCookie)).status,403);
+ const list=(await(await invoke(crm,'/api/ceh/crm',managerCookie)).json()).items;
+ assert.ok(list.every(x=>x.kind==='order'));
+ assert.equal((await invoke(crm,'/api/ceh/crm',managerCookie,{...list[0],rev:0,id:crypto.randomUUID(),kind:'ad',stage:'Открыто'})).status,400);
+ assert.equal((await invoke(crm,'/api/ceh/crm',managerCookie,{...list[0],person:'Manager'})).status,200);
+ assert.equal((await invoke(access,'/api/ceh/crm-access',ownerCookie,{email:'manager@example.invalid',action:'revoke'})).status,200);
+ assert.equal((await invoke(crm,'/api/ceh/crm',managerCookie)).status,403);
+});
+
+test('task priority optional and constrained, does not apply to orders',async()=>{
+ const task={kind:'task',id:crypto.randomUUID(),rev:0,customer:'',product:'fixture task',channel:'',created:'2026-12-29',person:'',deadline:'',note:'',stage:'Открыто',count:1,unit:0,paid:0,rate:0};
+ assert.equal((await invoke(records,'/api/ceh/records',ownerCookie,{...task,priority:'Высокий'})).status,200);
+ assert.equal((await invoke(records,'/api/ceh/records',ownerCookie,{...task,id:crypto.randomUUID(),priority:'unknown'})).status,400);
+ assert.equal((await invoke(records,'/api/ceh/records',ownerCookie,{...task,id:crypto.randomUUID(),kind:'order',stage:'Заявка',customer:'fixture',priority:'Высокий'})).status,400);
+});
+
+test('approved Google manager gets isolated CRM cookie and redirect, not owner session',async()=>{
+ const e={...env,GOOGLE_CLIENT_ID:'fixture',GOOGLE_CLIENT_SECRET:'fixture'};
+ const managerEmail='oauth-manager@example.invalid',sub='oauth-manager-id';
+ const invite=await invoke(access,'/api/ceh/crm-access',ownerCookie,{email:managerEmail,action:'invite'});assert.equal(invite.status,200);
+ const callback=createGoogleCallbackHandler({fetcher:async()=>Response.json({id_token:'fixture'}),verifyIdentity:async()=>({sub,email:managerEmail})});
+ const req=new Request(origin+'/api/auth/google/callback?state=state-example&code=fixture',{headers:{Cookie:'oauth_state=state-example; oauth_verifier=fixture; oauth_return=overview'}});
+ const response=await callback({env:e,request:req});assert.equal(response.status,303);assert.equal(response.headers.get('Location'),origin+'/crm-manager.html');
+ const cookies=response.headers.getSetCookie();assert.ok(cookies.some(c=>c.startsWith('__Host-ceh_crm_session=')));assert.ok(cookies.some(c=>c.startsWith('__Host-office_session=; Max-Age=0')));
+ const crmCookie=cookies.find(c=>c.startsWith('__Host-ceh_crm_session=')).split(';')[0];assert.equal((await crmIdentity(request('/api/ceh/crm',crmCookie),e)).role,'manager');assert.equal(await verifySession(request('/api/auth/me',crmCookie),e.OFFICE_SESSION_SECRET),null);
+});
