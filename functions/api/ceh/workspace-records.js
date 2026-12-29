@@ -6,6 +6,8 @@ const fail=(status,code)=>reply(status,{code});
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
 const kinds=['employee','document'];
 const docTypes=['Коммерческое предложение','Договор поставки','Счёт','Накладная'];
+const financialDocument=t=>['Счёт','Накладная'].includes(t);
+function confirmedPrice(o){return o?.priceKnown!==false&&Number.isSafeInteger(o?.unit)&&o.unit>=0&&(o.unit>0||o.priceKnown===true)}
 const string=(s,max,multiline=false)=>typeof s==='string'&&s.length<=max&&!(multiline?/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/:/[\u0000-\u001f\u007f]/).test(s);
 export function validateWorkspaceRecord(v){
  if(!v||typeof v!=='object'||Array.isArray(v)||!uuid(v.id)||!kinds.includes(v.kind)||!Number.isSafeInteger(v.rev)||v.rev<0||v.rev>10000000)return false;
@@ -46,11 +48,13 @@ export async function onRequest(ctx){
   if(!validateWorkspaceRecord(data))return fail(400,'invalid');
   const {id,kind,rev,...payload}=data;
   const orderId=kind==='document'?payload.orderId:'';
-  if(kind==='document'&&rev===0){
+  if(kind==='document'&&(rev===0||(payload.status==='draft'&&financialDocument(payload.type)))){
    const exists=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ceh_private_register_v2'").first();
    if(!exists)return fail(422,'order_missing');
    const row=await db.prepare('SELECT payload FROM ceh_private_register_v2 WHERE id=?').bind(orderId).first();
-   if(!row||JSON.parse(row.payload)?.kind!=='order')return fail(422,'order_missing');
+   const order=row?JSON.parse(row.payload):null;
+   if(order?.kind!=='order')return fail(422,'order_missing');
+   if(financialDocument(payload.type)&&!confirmedPrice(order))return fail(422,'price_unconfirmed');
   }
   const result=rev===0?await db.prepare('INSERT INTO ceh_workspace_records(id,kind,rev,order_id,payload) VALUES (?, ?, 1, ?, ?) ON CONFLICT(id) DO NOTHING').bind(id,kind,orderId,JSON.stringify(payload)).run():
    await db.prepare('UPDATE ceh_workspace_records SET rev=rev+1,payload=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND kind=? AND rev=? AND order_id=?').bind(JSON.stringify(payload),id,kind,rev,orderId).run();

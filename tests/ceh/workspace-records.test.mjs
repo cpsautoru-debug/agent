@@ -6,7 +6,7 @@ import {createSession} from '../../functions/api/auth/session.js';
 import {onRequest,validateWorkspaceRecord} from '../../functions/api/ceh/workspace-records.js';
 const db=new DatabaseSync(':memory:');
 db.exec("CREATE TABLE office_authorized_users(google_sub text,email text,role text);INSERT INTO office_authorized_users VALUES('fixture','fixture@example.invalid','owner');INSERT INTO office_authorized_users VALUES('staff','staff@example.invalid','manager');CREATE TABLE ceh_private_register_v2(id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
-const ddl=readFileSync(new URL('../../migrations/office/0002_workspace_records.sql',import.meta.url),'utf8');
+const ddl=readFileSync(new URL('../../migrations/office/0003_workspace_records.sql',import.meta.url),'utf8');
 db.exec(ddl);db.exec(ddl); // idempotent migration
 const env={OFFICE_SESSION_SECRET:crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'fixture@example.invalid',OZON_FINANCE_DB:{prepare(sql){
  const query=db.prepare(sql);let params=[];return {bind(...p){params=p;return this},first:()=>query.get(...params),run:()=>({meta:query.run(...params)}),all:()=>({results:query.all(...params)})}
@@ -35,10 +35,17 @@ test('Document drafts must link to an existing order and persist text',async()=>
  const orderId=crypto.randomUUID(),doc={id:crypto.randomUUID(),kind:'document',rev:0,orderId,type:'Счёт',title:'Пример',body:'Черновик\nТест',status:'draft'};
  assert.equal(validateWorkspaceRecord(doc),true);
  assert.equal((await send(doc)).status,422);
- db.prepare('INSERT INTO ceh_private_register_v2 VALUES (?,?)').run(orderId,JSON.stringify({kind:'order'}));
+ db.prepare('INSERT INTO ceh_private_register_v2 VALUES (?,?)').run(orderId,JSON.stringify({kind:'order',unit:0,priceKnown:false}));
+ assert.equal((await(await send(doc)).json()).code,'price_unconfirmed');
+ const proposal={...doc,id:crypto.randomUUID(),type:'Коммерческое предложение',body:'Сумма не согласована'};
+ assert.equal((await send(proposal)).status,200);
+ db.prepare('UPDATE ceh_private_register_v2 SET payload=? WHERE id=?').run(JSON.stringify({kind:'order',unit:100,priceKnown:true}),orderId);
  const {item}=await(await send(doc)).json();assert.equal(item.rev,1);
- assert.equal((await send({...item,orderId:crypto.randomUUID()})).status,409);
+ assert.equal((await send({...item,orderId:crypto.randomUUID()})).status,422);
  assert.equal((await send({...item,body:'Сохранённый текст'})).status,200);
- const {items}=await(await send(null,'?kind=document')).json();assert.equal(items[0].body,'Сохранённый текст');assert.equal(items[0].orderId,orderId);assert.equal(items[0].rev,2);
+ const {items}=await(await send(null,'?kind=document')).json();const saved=items.find(x=>x.id===doc.id);assert.equal(saved.body,'Сохранённый текст');assert.equal(saved.orderId,orderId);assert.equal(saved.rev,2);
+ const {updatedAt,...edit}=saved;
+ db.prepare('UPDATE ceh_private_register_v2 SET payload=? WHERE id=?').run(JSON.stringify({kind:'order',unit:0,priceKnown:false}),orderId);
+ assert.equal((await(await send({...edit,body:'Новая версия'})).json()).code,'price_unconfirmed');
  assert.equal((await(await send()).json()).items.some(x=>x.kind==='document'),false);
 });

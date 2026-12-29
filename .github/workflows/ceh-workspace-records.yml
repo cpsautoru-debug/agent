@@ -4,7 +4,7 @@ on:
     paths:
       - 'functions/api/ceh/workspace-records.js'
       - 'functions/api/auth/**'
-      - 'migrations/office/0002_workspace_records.sql'
+      - 'migrations/office/0003_workspace_records.sql'
       - 'web/office/ceh-workspace-records.mjs'
       - 'tests/ceh/workspace-records.test.mjs'
       - '.github/workflows/ceh-workspace-records.yml'
