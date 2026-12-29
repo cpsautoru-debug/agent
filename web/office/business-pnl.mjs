@@ -717,6 +717,10 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
    render(root,lastRender.pnl,lastRender.sourceNotes,lastRender.interim);
   });
  });
+ window.addEventListener('yandex-finance-ready',()=>{
+  // Re-read the complete closed-month calculation once the regenerated archives are ready.
+  if(!refresh.disabled)void load();
+ });
  window.addEventListener('yandex-auto-jobs-updated',()=>{
   const month=monthInput.value;
   if(!lastRender||lastRender.month!==month||lastRender.interim.yandex)return;
