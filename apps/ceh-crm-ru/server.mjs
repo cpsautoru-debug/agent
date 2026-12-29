@@ -19,7 +19,9 @@ if(process.argv[2]==='provision-owner'){
 }
 const mirror=process.env.CRM_OFFICE_MIRROR==="YES";
 const paths=mirror&&process.env.CRM_OFFICE_SNAPSHOT_PATHS?JSON.parse(process.env.CRM_OFFICE_SNAPSHOT_PATHS):{};
-const config={locationConfirmed:true,origin:process.env.CRM_PUBLIC_ORIGIN,secret:process.env.CRM_SESSION_SECRET,officeMirror:mirror,officeSnapshots:mirror?openSnapshots(paths,process.env.CRM_OFFICE_SNAPSHOT_DIR):{},
+let ownerSetup;
+try{ownerSetup=JSON.parse(readFileSync(new URL('../../owner-bootstrap.json',import.meta.url),'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+const config={locationConfirmed:true,origin:process.env.CRM_PUBLIC_ORIGIN,secret:process.env.CRM_SESSION_SECRET,ownerSetup,officeMirror:mirror,officeSnapshots:mirror?openSnapshots(paths,process.env.CRM_OFFICE_SNAPSHOT_DIR):{},
  autoskladSecret:process.env.CEH_AUTOSKLAD_WEBHOOK_SECRET,vestaSecret:process.env.CEH_VESTA_WEBHOOK_SECRET,vestaHosts:process.env.CEH_VESTA_HOSTS};
 const app=createRuApplication({db,config}),expectedHost=new URL(config.origin).host;
 const server=createServer(async(req,res)=>{

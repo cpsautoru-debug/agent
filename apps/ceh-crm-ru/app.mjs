@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {sqliteD1} from './sqlite-d1.mjs';
 import {createOfficeMirror} from './office-mirror.mjs';
+import {setupAvailable,ownerSetup} from './owner-setup.mjs';
 import {localLogin,localManagerAccess,OWNER_EMAIL} from './local-auth.mjs';
 import {onRequest as records} from '../../functions/api/ceh/records.js';
 import {onRequest as crm} from '../../functions/api/ceh/crm.js';
@@ -24,6 +25,11 @@ export function createRuApplication({db,config}){
   const url=new URL(request.url);if(url.origin!==origin.origin)return secure(reply(403,{code:'origin'}));
   const ctx={request,env,db},path=url.pathname;let r;
   try{
+   if(path==='/api/ceh/owner-setup')return secure(await ownerSetup(request,db,config.ownerSetup));
+   if(path==='/owner-setup.html'||path==='/owner-setup-client.mjs'){
+    if(request.method!=='GET'||!setupAvailable(db,config.ownerSetup))return secure(reply(404,{code:'setup_unavailable'}));
+    return secure(file('apps/ceh-crm-ru/'+path.slice(1),path.endsWith('.html')?'text/html':'text/javascript'));
+   }
    if(office){const candidate=await office(request);if(candidate!==null)return secure(candidate);}
    if(path==='/api/ceh/local-login')r=await localLogin(ctx);
    else if(path==='/api/ceh/crm-access')r=await localManagerAccess(ctx);
@@ -34,6 +40,11 @@ export function createRuApplication({db,config}){
    else if(path==='/api/ceh/workspace-records'){
     // This owner-only module comes from the staff/documents release.
     try{
+   if(path==='/api/ceh/owner-setup')return secure(await ownerSetup(request,db,config.ownerSetup));
+   if(path==='/owner-setup.html'||path==='/owner-setup-client.mjs'){
+    if(request.method!=='GET'||!setupAvailable(db,config.ownerSetup))return secure(reply(404,{code:'setup_unavailable'}));
+    return secure(file('apps/ceh-crm-ru/'+path.slice(1),path.endsWith('.html')?'text/html':'text/javascript'));
+   }
    if(office){const candidate=await office(request);if(candidate!==null)return secure(candidate);}const workspace=await import('../../functions/api/ceh/workspace-records.js');r=await workspace.onRequest(ctx)}
     catch{r=reply(503,{code:'workspace_module_unavailable'})}
    }else if(path.startsWith('/api/ceh/crm-webhook/')){
