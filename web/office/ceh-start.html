@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#112c27">
+<title>ЦЕХ AI — ваш бизнес в одном рабочем пространстве</title>
+<style>
+:root{color-scheme:dark;--bg:#102822;--panel:#193c33;--panel2:#22463b;--line:#426255;--text:#f3f2e8;--muted:#c1d0c0;--accent:#d4ed9c;--gold:#f1c987;--rose:#efb2a3;--blue:#a9d7d6;--ink:#152f25;--radius:20px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 85% -5%,#32523e 0,transparent 42%),var(--bg);min-height:100vh}button,input,select{font:inherit}button,a{touch-action:manipulation}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}button:disabled{cursor:not-allowed;opacity:.5}a{color:inherit}h1,h2,h3,p{margin-top:0}h1{font-size:clamp(2.5rem,6vw,5.3rem);line-height:1.03;letter-spacing:-.055em;margin-bottom:20px}h2{font-size:clamp(2rem,4vw,3.3rem);line-height:1.1;letter-spacing:-.035em}h3{font-size:1.15rem;margin-bottom:.5rem}.wrap{max-width:1200px;margin:0 auto;padding:0 24px}.mast{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:25px 0;border-bottom:1px solid var(--line)}.brand{text-decoration:none;display:flex;align-items:center;gap:14px;font-size:1.2rem;font-weight:800;letter-spacing:.05em}.brand-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:var(--accent);font-size:1.24rem;color:var(--ink);transform:rotate(-3deg)}.meta{font-size:.85rem;color:var(--muted)}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.btn{display:inline-flex;justify-content:center;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);text-decoration:none;padding:12px 19px;border-radius:12px;font-weight:650;min-height:46px;transition:background .15s,color .15s}.btn:hover{background:#375747}.primary{background:var(--accent);color:var(--ink);border-color:var(--accent)}.primary:hover{background:#e5f4bb;color:var(--ink)}.ghost{background:transparent}.main{padding:36px 0 55px}.kicker{color:var(--gold);font-size:.8rem;text-transform:uppercase;letter-spacing:.13em;font-weight:800;margin-bottom:18px}.sub{font-size:clamp(1rem,1.5vw,1.25rem);color:var(--muted);max-width:700px;line-height:1.6}.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:36px;align-items:start}.tile,.card{background:linear-gradient(148deg,#21473b,var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:22px}.hero-copy{padding:22px 0 0}.mini{border-radius:14px;padding:15px;background:#17372e;border:1px solid var(--line);display:flex;gap:12px;align-items:center}.mini strong{font-size:1.0rem;display:block}.mini p{font-size:.88rem;margin:4px 0 0;color:var(--muted)}.mini .dot{flex:0 0 11px;width:11px;height:11px;border-radius:4px;background:var(--gold)}.preview{display:grid;gap:10px}.tag{display:inline-block;align-self:flex-start;padding:5px 10px;border-radius:7px;border:1px solid var(--line);font-size:.78rem;color:var(--muted)}.privacy{padding:13px 16px;border-left:3px solid var(--blue);background:#193c33;color:var(--muted);font-size:.9rem;line-height:1.55;border-radius:8px;margin:22px 0}.quiz{max-width:900px;margin:0 auto}.steps{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:9px 0 31px}.stepbar{height:6px;border-radius:8px;background:#3b5b50}.stepbar.done{background:var(--accent)}.stepbar.current{background:var(--gold)}.step-label{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px;color:var(--muted)}.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:22px 0}.opt{display:flex;text-align:left;gap:12px;align-items:center;padding:17px;min-height:58px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);cursor:pointer;font-size:1rem}.opt:hover{border-color:var(--accent)}.opt:has(input:checked){background:#354d33;border-color:var(--accent);color:#f3ffe1}.opt input{accent-color:var(--accent);width:19px;height:19px;flex:0 0 19px;cursor:pointer}.field{display:flex;flex-direction:column;gap:9px;font-size:1rem;font-weight:600;margin:18px 0}.field input,.field select{width:100%;color:var(--text);background:#13332b;border:1px solid var(--line);border-radius:12px;padding:14px;min-height:52px}.field small{color:var(--muted);font-weight:400;line-height:1.5}.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}.nav{display:flex;justify-content:space-between;gap:10px;margin-top:30px}.error{color:var(--rose);min-height:1.5em;margin-top:14px;font-weight:600}.result-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.spot{background:var(--accent);color:var(--ink)}.spot .kicker,.spot .meta{color:#486040}.metric{font-weight:800;font-size:clamp(2.3rem,5vw,4rem);line-height:1.08;letter-spacing:-.04em;overflow-wrap:anywhere}.spot .metric{margin:15px 0}.muted{color:var(--muted)}.spot p{line-height:1.6}.module-map{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.module{background:#14352c;border:1px solid var(--line);padding:12px;border-radius:12px;line-height:1.4;color:var(--muted);min-width:0}.module b{display:block;color:var(--text);font-size:.98rem}.result-actions{margin-top:20px}.formula{font-size:.9rem;line-height:1.55;max-width:900px;color:var(--muted)}.disclosure{font-size:.85rem}.demo-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;margin-bottom:20px}.demo-head h2{margin-bottom:8px;font-size:clamp(1.75rem,3vw,2.8rem)}.tabs{display:flex;align-items:center;overflow-x:auto;gap:8px;padding:5px 1px 16px;scrollbar-color:var(--line) var(--bg)}.tab{white-space:nowrap;min-height:44px;padding:10px 14px;border:1px solid var(--line);background:#17372e;color:var(--muted);border-radius:9px;font-weight:650}.tab[aria-pressed="true"]{background:var(--accent);color:var(--ink);border-color:var(--accent)}.topline{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap}.badge{padding:7px 11px;border-radius:6px;background:#454e34;color:var(--accent);font-size:.82rem;font-weight:700}.demoGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:15px 0}.metric-tile{background:#17372e;border:1px solid var(--line);border-radius:13px;padding:15px;min-width:0}.metric-tile strong{display:block;font-size:clamp(1.35rem,2.4vw,1.95rem);margin:8px 0;overflow-wrap:anywhere}.metric-tile small{color:var(--muted)}.metric-tile.good{background:#34523c}.metric-tile.warn{background:#514136;color:var(--gold)}.demo-card{min-height:200px}.demo-card p{line-height:1.55;color:var(--muted)}.activity{list-style:none;padding:0;margin:15px 0 0}.activity li{padding:10px 0;border-bottom:1px solid var(--line);font-size:.95rem;line-height:1.4}.activity li:last-child{border-bottom:none}.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:20px 0}.stage{padding:10px 7px;min-height:72px;background:#14352c;border:1px solid var(--line);border-radius:9px;text-align:center;display:grid;place-items:center;font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}.stage.active{background:var(--accent);color:var(--ink);font-weight:750}.stage.done{border-color:var(--accent);color:var(--accent)}.note{font-size:.83rem;color:var(--muted);line-height:1.5}.record{border-bottom:1px solid var(--line);padding:12px 0;display:flex;justify-content:space-between;gap:10px;line-height:1.35}.record span:last-child{text-align:right;font-weight:650}.record:last-child{border-bottom:0}.simplebar{height:10px;background:#0f2722;border-radius:9px;margin:10px 0 17px;overflow:hidden}.simplebar>b{display:block;height:100%;background:var(--accent);border-radius:9px}.toast{display:block;min-height:1.4em;margin:9px 0;color:var(--accent);font-size:.9rem}.footer{padding:18px 0 30px;border-top:1px solid var(--line);line-height:1.6;font-size:.83rem;color:var(--muted)}.nowrap{white-space:nowrap}
+@media(max-width:800px){.hero,.result-grid,.demoGrid{grid-template-columns:1fr}.hero{gap:20px}.demo-head{align-items:flex-start;flex-direction:column}.main{padding:27px 0 40px}.mast{padding:16px 0}.wrap{padding:0 16px}.hero-copy{padding:12px 0 0}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.options,.split,.module-map{grid-template-columns:1fr}.mast .brand{font-size:1rem;gap:8px}.brand-mark{width:34px;height:34px;font-size:1rem}.mast .btn{padding:10px 11px;font-size:.84rem}.card,.tile{padding:17px}.row .btn{flex:1}.nav .btn{padding:11px 14px}.board{grid-template-columns:repeat(3,minmax(0,1fr))}.stage{min-height:52px}.metric-grid{gap:8px}.metric-tile{padding:11px}.metric-tile strong{font-size:1.35rem}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style></head>
+<body><div class="wrap"><header class="mast"><a class="brand" href="#" id="brand" aria-label="ЦЕХ AI, начало"><span class="brand-mark">Ц</span>ЦЕХ AI</a><div class="row"><span class="meta">Закрытый предпросмотр</span><a class="btn ghost" href="/#dashboard">Рабочий офис ↗</a></div></header><main class="main" id="app" aria-live="polite"></main><footer class="footer">ЦЕХ AI · Интерактивный предпросмотр. Здесь нет подключения к маркетплейсам, банкам или клиентским данным. Реальный рабочий кабинет открывается отдельно и требует авторизации.</footer></div>
+<noscript><p class="privacy">Для интерактивной демонстрации требуется JavaScript. <a href="/#dashboard">Перейти в рабочий офис</a>.</p></noscript>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(n);
+const rub=n=>fmt(n)+' ₽';
+const list=[
+{id:'overview',name:'Обзор',desc:'Сводка, решения и журнал событий'},
+{id:'marketing',name:'Маркетинг',desc:'Обращения, стоимость заявки, каналы'},
+{id:'sales',name:'Продажи',desc:'Заявка и воронка сделки'},
+{id:'clients',name:'Клиенты',desc:'История заказа и контактов'},
+{id:'orders',name:'Заказы и склад',desc:'Производственная очередь, остатки'},
+{id:'team',name:'Сотрудники',desc:'Загрузка и сдельная оплата'},
+{id:'docs',name:'Документы',desc:'КП и черновик документов'},
+{id:'finance',name:'Финансы и аналитика',desc:'Доходы, расходы, платежи и план'}
+];
+const industries=['Производство','Розничная торговля','Маркетплейсы','Оптовая торговля','Услуги и ремонт','Строительство','Другой бизнес'];
+const toolsList=['Excel / Google Таблицы','Мессенджеры','CRM','1С / МойСклад','Бумажные записи','Несколько систем / в голове'];
+const taskList=['Реклама и контент','Обращения и расчёт цены','Клиентская база','Заказы и производство','Склад и поставки','Команда и начисления','Договоры и счета','Деньги и отчёты'];
+const initial=()=>({company:'',industry:'Производство',people:3,orders:300,tools:['Excel / Google Таблицы'],tasks:['Обращения и расчёт цены','Заказы и производство','Деньги и отчёты'],hours:2,days:22,day:8,salary:65000});
+let answer=initial(),step=0,view='home',tab='overview',phase=0,orderStage=0,notice='',exported=false;
+const productFor=industry=>({'Производство':'Комплект изделий','Розничная торговля':'Заказ товара','Маркетплейсы':'Партия товара','Оптовая торговля':'Партия продукции','Услуги и ремонт':'Комплекс услуг','Строительство':'Комплект материалов'})[industry]||'Заказ товара';
+function estimate(a){
+ const p=Number(a.people),d=Number(a.days),h=Number(a.hours),w=Number(a.day),salary=Number(a.salary);
+ if(![p,d,h,w,salary].every(Number.isFinite)||!Number.isInteger(p)||p<1||p>10000||!Number.isInteger(d)||d<1||d>31||w<1||w>24||h<0||h>w||salary<0||salary>100000000)return null;
+ const monthlyHours=p*d*h,monthlySalaryTimeValue=monthlyHours*salary/(d*w);
+ return {monthlyHours,monthlySalaryTimeValue,annual:monthlySalaryTimeValue*12,employeeDays:monthlyHours/w};
+}
+const btn=(txt,action,kind='')=>'<button type="button" class="btn '+kind+'" data-act="'+action+'">'+esc(txt)+'</button>';
+const actionBar=(...args)=>'<div class="row">'+args.join('')+'</div>';
+const tile=(name,amount,sub='',kind='')=>'<div class="metric-tile '+kind+'"><small>'+esc(name)+'</small><strong>'+esc(amount)+'</strong><small>'+esc(sub)+'</small></div>';
+const row=(name,value)=>'<div class="record"><span>'+esc(name)+'</span><span>'+esc(value)+'</span></div>';
+const modules=()=>'<div class="module-map">'+list.slice(1).map(x=>'<div class="module"><b>'+x.name+'</b>'+x.desc+'</div>').join('')+'<div class="module"><b>Обзор</b>Единая сводка для руководителя</div></div>';
+function home(){
+ return '<div class="hero"><section class="hero-copy"><div class="kicker">Инструменты руководителя</div><h1>Работа бизнеса.<br>В одном ЦЕХе.</h1><p class="sub">Определите, сколько времени занимает ручное управление компанией, а затем пройдите путь заказа в виртуальном офисе: от обращения до документов и платежей.</p>'+actionBar(btn('Пройти 7 вопросов →','start','primary'),btn('Сразу в демонстрацию','demo','ghost'))+'<div class="privacy">Ответы хранятся только в оперативной памяти этой страницы. Это оценка на основе ваших допущений, а демонстрационные сделки и суммы полностью вымышлены. Отправки данных нет.</div></section><aside class="card preview"><div class="tag">Интерактивная модель</div><h3>Связанные отделы</h3>'+['Обращение → сделка','Сделка → коммерческое предложение','Демонстрационная оплата → заказ','Заказ → производство и финансовая сводка'].map((x,i)=>'<div class="mini"><span class="dot" style="background:'+['var(--gold)','var(--blue)','var(--accent)','var(--rose)'][i]+'"></span><div><strong>'+x+'</strong><p>'+['Зафиксировать потребность','Вести этапы без повторного ввода','Связать события одной карточки','Видеть статус и расчётный результат'][i]+'</p></div></div>').join('')+'</aside></div>';
+}
+const questions=[
+['Чем занимается ваша компания?','Выберите направление. Оно изменит пример товара и сценарий в демонстрации.'],
+['Сколько человек занимаются управлением?','Считайте себя, менеджеров, бухгалтеров, кладовщиков и других сотрудников, которые реально выполняют ручные операции.'],
+['Сколько заказов в месяц?','Ориентир для анкеты, не множитель в формуле стоимости рабочего времени.'],
+['Где сейчас ведёте учёт?','Можно отметить несколько вариантов.'],
+['Какие процессы делаете вручную?','Отметьте то, что требует повторного ввода, поиска или ручной проверки.'],
+['Сколько часов уходит на эти задачи?','В среднем на одного человека за рабочий день. Уточните число рабочих дней и продолжительность полного дня.'],
+['Какая средняя месячная зарплата?','В рублях на одного человека; используйте начисленную зарплату, если хотите оценить стоимость оплаченного времени.']
+];
+function options(name,values,multi=false){
+ const current=answer[name];
+ return '<div class="options">'+values.map(v=>'<label class="opt"><input type="'+(multi?'checkbox':'radio')+'" name="'+name+'" value="'+esc(v)+'" '+((multi?current.includes(v):current===v)?'checked':'')+'><span>'+esc(v)+'</span></label>').join('')+'</div>';
+}
+function numberField(name,label,min,max,stepValue,help=''){
+ return '<label class="field">'+esc(label)+'<input type="number" inputmode="'+(stepValue===1?'numeric':'decimal')+'" name="'+name+'" min="'+min+'" max="'+max+'" step="'+stepValue+'" value="'+esc(answer[name])+'" required>'+(help?'<small>'+esc(help)+'</small>':'')+'</label>';
+}
+function quiz(){
+ const content=[
+ '<label class="field">Название компании (необязательно)<input maxlength="100" name="company" placeholder="Например: Мой цех" value="'+esc(answer.company)+'"><small>Не вводите конфиденциальные сведения: можно оставить поле пустым.</small></label>'+options('industry',industries),
+ numberField('people','Число человек',1,10000,1),
+ numberField('orders','Заказов в месяц',0,100000000,1),
+ options('tools',toolsList,true),
+ options('tasks',taskList,true),
+ numberField('hours','Ручная работа, часов в день',0,24,.25)+'<div class="split">'+numberField('days','Рабочих дней в месяце',1,31,1)+numberField('day','Продолжительность рабочего дня, ч',1,24,.25)+'</div>',
+ numberField('salary','Средняя зарплата, ₽ / месяц',0,100000000,1,'Ноль допустим, если оплачиваемых затрат нет. При необходимости уточните эту цифру позже.')
+ ][step];
+ return '<section class="quiz"><div class="step-label"><span>Вопрос '+(step+1)+' из 7</span><button class="btn ghost" data-act="demo" type="button">Сразу в демо</button></div><div class="steps" aria-label="Прогресс '+(step+1)+' из 7">'+questions.map((_,i)=>'<span class="stepbar '+(i<step?'done':i===step?'current':'')+'"></span>').join('')+'</div><form id="question"><h2 tabindex="-1" id="heading">'+questions[step][0]+'</h2><p class="sub">'+questions[step][1]+'</p>'+content+'<div class="error" id="error" role="alert"></div><div class="nav">'+btn('← Назад','back','ghost')+'<button class="btn primary" type="submit">'+(step===6?'Рассчитать оценку →':'Дальше →')+'</button></div></form><p class="privacy">Анкета не отправляется. Вы сможете скачать её после расчёта.</p></section>';
+}
+function result(){
+ const e=estimate(answer);
+ if(!e){step=5;view='quiz';return quiz()}
+ const name=answer.company.trim()||'вашей компании';
+ return '<section><div class="kicker">Результат анкеты</div><h2 tabindex="-1" id="heading">Ручная работа в '+esc(name)+'</h2><div class="result-grid"><div class="card spot"><div class="kicker">Оценочная стоимость времени</div><div class="metric">'+rub(e.monthlySalaryTimeValue)+'</div><p>в месяц · '+rub(e.annual)+' в год при том же режиме</p><hr style="border:0;border-top:1px solid #8caa73;margin:18px 0"><div class="split"><div><div class="metric" style="font-size:2.2rem">'+fmt(e.monthlyHours)+'</div><div>человекочасов / мес.</div></div><div><div class="metric" style="font-size:2.2rem">'+fmt(e.employeeDays)+'</div><div>эквивалент рабочих дней</div></div></div><p class="meta" style="margin:18px 0 0">Это стоимость уже оплачиваемого времени по введённым допущениям. Не гарантированная экономия или доход.</p></div><div class="card"><h3>Контур управления</h3><p class="muted">Модули будущего офиса и их задачи</p>'+modules()+'</div></div><div class="formula"><p><b>Формула:</b> '+fmt(answer.people)+' чел. × '+fmt(answer.days)+' дн. × '+answer.hours+' ч = '+fmt(e.monthlyHours)+' чел.-ч. Стоимость часа = '+rub(answer.salary)+' / ('+answer.days+' × '+answer.day+') = '+rub(answer.salary/(answer.days*answer.day))+' / ч. Налоги работодателя и накладные расходы здесь не учтены.</p></div><div class="result-actions">'+actionBar(btn('Открыть интерактивную демоверсию','demo','primary'),btn('Скачать анкету','download'),btn('Скопировать анкету','copy'),btn('Изменить ответы','edit','ghost'))+'<div class="toast" id="toast" role="status"></div></div></section>';
+}
+function resetScenario(){phase=0;orderStage=0;notice=''}
+const QTY=10,PRICE=12000,COGS=7200,BASE_CASH=80000,BASE_STOCK=60,OVERHEAD=15000;
+function demoTotals(p,o){
+ const paid=p>=3,done=paid&&o>=3,received=paid?QTY*PRICE:0,allocated=paid?QTY*COGS:0,rev=done?received:0,cogs=done?allocated:0;
+ return {received,allocated,cash:BASE_CASH+received,rev,cogs,stock:BASE_STOCK-(paid?QTY:0),wip:allocated-cogs,margin:rev-cogs,scenarioResult:rev-cogs-OVERHEAD}
+}
+const demoState=()=>demoTotals(phase,orderStage);
+const phaseNames=['До заявки','Новая заявка','Предложение','Оплачено','Заказ готов'];
+const stageName=()=>['Принят','В производстве','ОТК','Отгружен'][orderStage];
+const phaseAction=()=>phase===0?btn('Создать учебную заявку','phase','primary'):phase===1?btn('Собрать учебное КП','phase','primary'):phase===2?btn('Отметить учебную оплату','phase','primary'):orderStage<3?btn('Открыть выполнение заказа','go:orders','primary'):btn('Посмотреть финансовый итог','go:finance','primary');
+const eventList=()=>'<ul class="activity">'+[['Учебная заявка №101 создана',phase>=1],['КП №Ц-101 сформировано',phase>=2],['Условная оплата '+rub(QTY*PRICE)+' и заказ №У-101',phase>=3],['Заказ передан в производство',phase>=3&&orderStage>=1],['Заказ прошёл ОТК',phase>=3&&orderStage>=2],['Заказ отгружен, выручка признана',phase>=3&&orderStage>=3]].filter(x=>x[1]).reverse().map(x=>'<li>✓ '+esc(x[0])+'</li>').join('')+(phase===0?'<li>Пока нет событий. Создайте учебную заявку.</li>':'')+'</ul>';
+function demoPanel(){
+ const s=demoState(),p=productFor(answer.industry),paid=phase>=3,finished=paid&&orderStage>=3;
+ const card=(title,inner)=>'<section class="card demo-card"><h3>'+esc(title)+'</h3>'+inner+'</section>';
+ switch(tab){
+ case 'overview':
+ return '<div class="metric-grid">'+tile('Учебные деньги на счёте',rub(s.cash),'Виртуальный начальный остаток + оплата','good')+tile('Выручка после отгрузки',rub(s.rev),'Начисления, а не выплаты')+tile('Расчётный результат',rub(s.scenarioResult),'До налогов · условные расходы','warn')+'</div><div class="demoGrid">'+card('Что сделать сейчас','<p>Следующий шаг связывает отделы виртуальной компании. Все события остаются здесь.</p>'+phaseAction())+card('Журнал согласованных действий',eventList())+'</div>';
+ case 'marketing':
+ return '<div class="metric-grid">'+tile('Обращения',phase?'1':'0','Из учебного канала «Сайт»')+tile('Расход на рекламу',rub(3000),'Задан для примера')+tile('Стоимость обращения',phase?rub(3000):'—','Расход / число обращений')+'</div><div class="demoGrid">'+card('Маркетинг → продажи',phase?'<p>Заявка №101 записана; источник «Сайт» сохранён. В продажах она учитывается один раз.</p>'+btn('Открыть продажи','go:sales','primary'):'<p>Сгенерируйте одну вымышленную заявку и увидите, как она автоматически появится в CRM.</p>'+phaseAction())+card('Канал «Сайт»',row('Заявки',phase?'1':'0')+row('Оплаченные сделки',paid?'1':'0')+row('Демонстрационная сумма',rub(s.received))+'<p class="note">Это пример атрибуции рекламы, не прогноз эффективности.</p>')+'</div>';
+ case 'sales':
+ return '<div class="board">'+phaseNames.map((x,i)=>'<div class="stage '+(i===((finished)?4:phase)?'active':i<phase?'done':'')+'">'+esc(x)+'</div>').join('')+'</div><div class="demoGrid">'+card('Учебная сделка №101',phase===0?'<p>Новый клиент (вымышленный) просит рассчитать '+esc(p.toLowerCase())+'. Нажмите, чтобы зафиксировать запрос.</p>'+phaseAction():row('Клиент','Учебный покупатель')+row('Товар',p)+row('Количество',QTY+' шт.')+row('Цена за ед.',rub(PRICE))+row('Итого',rub(QTY*PRICE))+'<div class="row" style="margin-top:15px">'+phaseAction()+'</div>')+card('История сделки',eventList()+'<p class="note">Кнопка оплаты только меняет состояние демонстрации. Платежи, чеки, заявки и сообщения не отправляются.</p>')+'</div>';
+ case 'clients':
+ return '<div class="demoGrid">'+card('Карточка покупателя',phase?row('Имя','Учебный покупатель')+row('История','1 обращение')+row('Сумма',paid?rub(s.received):'Не оплачено')+btn('К сделке','go:sales'):'<p>Клиент появится после создания учебной заявки.</p>'+phaseAction())+card('История событий',eventList())+'</div>';
+ case 'orders':
+ return '<div class="metric-grid">'+tile('Свободный остаток',s.stock+' шт.','Учебный запас 60 шт.')+tile('Резерв / списано',paid?QTY+' шт.':'0 шт.','Заказ после условной оплаты')+tile('Заказы',paid?'1':'0','В виртуальной очереди')+'</div><div class="demoGrid">'+card('Учебный заказ №У-101',!paid?'<p>Заказ и резерв появятся после учебной оплаты сделки.</p>'+btn('К продажам','go:sales','primary'):row('Товар',p)+row('Этап',stageName())+row('Сумма',rub(QTY*PRICE))+'<div class="simplebar"><b style="width:'+((orderStage+1)*25)+'%"></b></div>'+(!finished?btn(['Передать в производство','Завершить производство / ОТК','Отгрузить учебный заказ'][orderStage],'order','primary'):btn('Посмотреть финансовый итог','go:finance','primary')))+card('Запасы',row('На старте',BASE_STOCK+' шт.')+row('Резерв',paid&&!finished?QTY+' шт.':'0 шт.')+row('Отгружено',finished?QTY+' шт.':'0 шт.')+row('Свободно',s.stock+' шт.'))+'</div>';
+ case 'team':
+ return '<div class="demoGrid">'+card('Загрузка команды','<p>Демонстрационный сотрудник «Мастер 1».</p>'+row('В работе',paid&&!finished?'Заказ №У-101':'Нет активных учебных задач')+row('Завершено',finished?'1 заказ':'0 заказов')+'<div class="simplebar"><b style="width:'+(paid&&!finished?'75':'0')+'%"></b></div>'+btn('Открыть очередь','go:orders','primary'))+card('Сдельная оплата — пример',row('Учебная ставка','500 ₽ / изделие')+row('Выполнено',finished?QTY+' шт.':'0 шт.')+row('Начислено',rub(finished?QTY*500:0))+'<p class="note">Демонстрационная ставка. Зарплаты не начисляются и никому не выплачиваются. Сдельные затраты уже включены в учебную себестоимость.</p>')+'</div>';
+ case 'docs':
+ return '<div class="demoGrid">'+card('Коммерческое предложение №Ц-101',phase<2?'<p>На стадии «Предложение» данные сделки создают черновик КП.</p>'+btn('К продажам','go:sales','primary'):'<span class="badge">ЧЕРНОВИК · ОБРАЗЕЦ</span>'+row('Покупатель','Учебный покупатель')+row('Наименование',p)+row('Количество / цена',QTY+' × '+rub(PRICE))+row('Всего',rub(QTY*PRICE))+'<div class="row" style="margin-top:15px">'+btn('Скачать учебное КП','quote')+'</div>')+card('Документы в процессе',row('КП',phase>=2?'Черновик готов':'Не создано')+row('Договор','Не подписан · учебный режим')+row('Платёж',paid?'Симуляция подтверждена':'Ожидаем учебный платёж')+row('Заказ',paid?'№У-101':'Не создан')+'<p class="note">Документы не являются офертой, счётом, актом или юридически значимым подтверждением.</p>')+'</div>';
+ case 'finance':
+ return '<div class="metric-grid">'+tile('Остаток денег',rub(s.cash),'Учебная касса','good')+tile('Поступило оплатой',rub(s.received),'Движение денег')+tile('Выручка',rub(s.rev),'Признаётся после отгрузки')+'</div><div class="demoGrid">'+card('Учебный управленческий расчёт',row('Выручка',rub(s.rev))+row('Себестоимость отгруженного',rub(-s.cogs))+row('Маржинальный результат',rub(s.margin))+row('Общие условные расходы',rub(-OVERHEAD))+row('До налога',rub(s.scenarioResult))+'<p class="note">Не бухгалтерская отчётность. Начальный запас приобретён ранее; условные расходы начислены, но не списаны из учебной кассы. Отрицательный результат до отгрузки допустим.</p>')+card('Сверка денег и заказов',row('Начальный остаток',rub(BASE_CASH))+row('Демонстрационная оплата',rub(s.received))+row('Не отгруженный резерв по себестоимости',rub(s.wip))+row('Текущий остаток',rub(s.cash))+row('Этап заказа',paid?stageName():'Не создан')+btn('К заказу','go:orders','primary'))+'</div>'+card('Заметки аналитика','<p>Полезно различать деньги на счетах, отгруженную выручку, себестоимость и общие расходы. В реальном офисе нужны подтверждённые источники, периоды, сверка удержаний и налогов.</p>');
+ default:return '';
+ }
+}
+function demo(){
+ return '<section><div class="demo-head"><div><div class="kicker">Учебный кабинет · локальная симуляция</div><h2 tabindex="-1" id="heading">'+esc(answer.company.trim()||'Виртуальная компания')+'</h2><p class="muted">Сфера: '+esc(answer.industry)+' · восемь связанных отделов</p></div>'+actionBar(btn('Назад к анкете','edit','ghost'),btn('Сбросить пример','reset'))+'</div><div class="privacy" style="margin:0 0 14px"><b>Данные вымышлены.</b> Нет сетевых запросов, настоящих сообщений, оплат или персональных данных клиентов. Изменения действуют только до перезагрузки страницы.</div><nav class="tabs" aria-label="Отделы">'+list.map(x=>'<button type="button" class="tab" data-act="go:'+x.id+'" aria-pressed="'+(tab===x.id)+'">'+esc(x.name)+'</button>').join('')+'</nav><div class="topline"><div class="badge">'+esc(list.find(x=>x.id===tab)?.desc)+'</div><div class="meta">Сценарий №101 · '+esc(phaseNames[phase])+'</div></div><div id="scenario" role="region" aria-label="'+esc(list.find(x=>x.id===tab)?.name)+'">'+demoPanel()+'</div><div class="toast" id="toast" role="status">'+esc(notice)+'</div><div class="row" style="margin-top:16px">'+btn('Вернуться к результату','result','ghost')+'<a class="btn primary" href="/#dashboard">Перейти в рабочий офис ↗</a></div></section>';
+}
+function render(focus=false){
+ $('#app').innerHTML=({home,quiz,result,demo})[view]();
+ if(focus){const heading=$('#heading');if(heading)heading.focus({preventScroll:true});window.scrollTo(0,0)}
+}
+function readCurrent(){
+ const form=$('#question');if(!form)return true;
+ const fd=new FormData(form);
+ if(step===0){answer.company=(fd.get('company')||'').trim().slice(0,100);answer.industry=fd.get('industry')||answer.industry}
+ if(step===1)answer.people=Number(fd.get('people'));
+ if(step===2)answer.orders=Number(fd.get('orders'));
+ if(step===3)answer.tools=fd.getAll('tools');
+ if(step===4)answer.tasks=fd.getAll('tasks');
+ if(step===5){answer.hours=Number(fd.get('hours'));answer.days=Number(fd.get('days'));answer.day=Number(fd.get('day'));if(answer.hours>answer.day){$('#error').textContent='Ручные часы не могут превышать продолжительность рабочего дня.';return false}}
+ if(step===6)answer.salary=Number(fd.get('salary'));
+ return true;
+}
+function toText(){
+ const e=estimate(answer);if(!e)return '';
+ return ['ЦЕХ AI — анкета предпросмотра','Компания: '+(answer.company||'Не указана'),'Сфера: '+answer.industry,'Управленческий штат: '+answer.people,'Заказов/месяц: '+answer.orders,'Инструменты: '+(answer.tools.join(', ')||'Не отмечены'),'Ручные процессы: '+(answer.tasks.join(', ')||'Не отмечены'),'Ручная работа на человека: '+answer.hours+' ч/день','Рабочих дней: '+answer.days+', часов/день: '+answer.day,'Зарплата на человека: '+rub(answer.salary),'Ручная работа: '+fmt(e.monthlyHours)+' чел.-ч./месяц','Расчётная стоимость времени: '+rub(e.monthlySalaryTimeValue)+' / мес., '+rub(e.annual)+' / год','Формула: человек × рабочих дней × ручные часы × зарплата / (рабочих дней × полный рабочий день).','Это оценка оплачиваемого времени, не обещание экономии.'].join('\n');
+}
+function download(text,name){
+ const url=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function copy(){
+ const text=toText();if(!text)return;
+ try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(text);$('#toast').textContent='Анкета скопирована. Ничего не отправлено.'}
+ catch{const area=document.createElement('textarea');area.value=text;area.setAttribute('aria-label','Текст анкеты для копирования');area.style.cssText='width:100%;min-height:190px;margin-top:10px;background:#102822;color:#fff;padding:12px';$('#toast').after(area);area.select();$('#toast').textContent='Выделенный текст можно скопировать вручную.'}
+}
+document.addEventListener('submit',ev=>{
+ if(ev.target.id!=='question')return;ev.preventDefault();if(!ev.target.reportValidity()||!readCurrent())return;
+ if(step<6)step++;else{if(!estimate(answer)){$('#error').textContent='Проверьте числовые значения.';return}view='result'}render(true);
+});
+document.addEventListener('click',ev=>{
+ const control=ev.target.closest('[data-act]');if(!control)return;const act=control.dataset.act;
+ if(act.startsWith('go:')){tab=act.slice(3);if(list.some(x=>x.id===tab)){notice='';render()}return}
+ switch(act){
+ case 'start':view='quiz';step=0;render(true);break;
+ case 'demo':if(view==='quiz')readCurrent();view='demo';tab='overview';render(true);break;
+ case 'back':if(step>0){readCurrent();step--}else view='home';render(true);break;
+ case 'edit':if(view==='demo'&&step===0)step=0;view='quiz';render(true);break;
+ case 'result':view='result';render(true);break;
+ case 'reset':resetScenario();render();break;
+ case 'phase':if(phase<3){phase++;if(phase===1){notice='Учебная заявка №101 создана.';tab='sales'}else if(phase===2){notice='КП №Ц-101 сформировано. См. документы.'}else{notice='Условная оплата отмечена; заказ №У-101 создан. Никакой платёж не совершён.'}render()}break;
+ case 'order':if(phase>=3&&orderStage<3){orderStage++;notice=orderStage===3?'Учебный заказ отгружен. Финансовый расчёт обновлён.':'Учебный этап обновлён.';render()}break;
+ case 'download':download(toText(),'ceh-ai-questionnaire.txt');$('#toast').textContent='Анкета подготовлена для скачивания.';break;
+ case 'copy':void copy();break;
+ case 'quote':download('ЦЕХ AI — УЧЕБНОЕ КП №Ц-101\nНЕ ОФЕРТА, НЕ СЧЁТ\nУчебный покупатель\n'+productFor(answer.industry)+'\n'+QTY+' × '+rub(PRICE)+'\nИтог: '+rub(QTY*PRICE)+'\nВымышленные данные.', 'ceh-ai-demo-quote.txt');break;
+ }
+});
+$('#brand').addEventListener('click',ev=>{ev.preventDefault();view='home';render(true)});
+render();
+</script></body></html>
