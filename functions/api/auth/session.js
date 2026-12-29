@@ -28,7 +28,7 @@ async function signingKey(secret) {
   );
 }
 
-export async function createSession(googleSub, secret) {
+async function createNamedSession(googleSub, secret, cookieName) {
   const now = Math.floor(Date.now() / 1000);
   const payload = encode(
     new TextEncoder().encode(JSON.stringify({
@@ -49,7 +49,7 @@ export async function createSession(googleSub, secret) {
   );
 
   return [
-    `${COOKIE_NAME}=${payload}.${signature}`,
+    `${cookieName}=${payload}.${signature}`,
     `Max-Age=${SESSION_SECONDS}`,
     "Path=/",
     "HttpOnly",
@@ -58,18 +58,18 @@ export async function createSession(googleSub, secret) {
   ].join("; ");
 }
 
-export async function verifySession(request, secret) {
+async function verifyNamedSession(request, secret, cookieName) {
   if (!secret) return null;
 
   const header = request.headers.get("Cookie") || "";
   const cookie = header.split(";")
     .map(x => x.trim())
-    .find(x => x.startsWith(COOKIE_NAME + "="));
+    .find(x => x.startsWith(cookieName + "="));
 
   if (!cookie) return null;
 
   try {
-    const token = cookie.slice(COOKIE_NAME.length + 1);
+    const token = cookie.slice(cookieName.length + 1);
     const parts = token.split(".");
     if (parts.length !== 2) return null;
 
@@ -111,3 +111,12 @@ export async function verifySession(request, secret) {
 export function clearSession() {
   return `${COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`;
 }
+
+export const createSession=(sub,secret)=>createNamedSession(sub,secret,COOKIE_NAME);
+export const verifySession=(request,secret)=>verifyNamedSession(request,secret,COOKIE_NAME);
+const CRM_COOKIE="__Host-ceh_crm_session";
+// Separate name and signing domain: a CRM manager cannot present the cookie to older owner APIs.
+const crmKey=secret=>secret?secret+"\u001fceh-crm-manager-v1":null;
+export const createCrmSession=(sub,secret)=>createNamedSession(sub,crmKey(secret),CRM_COOKIE);
+export const verifyCrmSession=(request,secret)=>verifyNamedSession(request,crmKey(secret),CRM_COOKIE);
+export const clearCrmSession=()=>`${CRM_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`;

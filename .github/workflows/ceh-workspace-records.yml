@@ -1,0 +1,22 @@
+name: CEH workspace records
+on:
+  pull_request:
+    paths:
+      - 'functions/api/ceh/workspace-records.js'
+      - 'functions/api/auth/**'
+      - 'migrations/office/0003_workspace_records.sql'
+      - 'web/office/ceh-workspace-records.mjs'
+      - 'tests/ceh/workspace-records.test.mjs'
+      - '.github/workflows/ceh-workspace-records.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check web/office/ceh-workspace-records.mjs
+      - run: node --test tests/ceh/workspace-records.test.mjs

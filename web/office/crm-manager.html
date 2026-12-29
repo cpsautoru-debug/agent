@@ -1,0 +1,16 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>Продажи · ЦЕХ AI</title><link rel="stylesheet" href="/crm-manager.css"></head>
+<body><header><div><small>АвтоСклад63 · ЦЕХ AI</small><h1>CRM продаж</h1></div><div class="actions"><a href="/#cehSales">Кабинет владельца</a><button id="logout" hidden>Выйти</button></div></header>
+<main><p id="notice" role="status">Проверяем доступ…</p><a id="login" href="/api/auth/google/start?next=crmManager" hidden>Войти через Google</a>
+<section id="workspace" hidden><div class="actions"><button id="create">Новая заявка</button><button id="refresh">Обновить</button><label>Поиск на странице <input id="search" placeholder="Имя, телефон, товар"></label><label>Статус <select id="stage"><option value="">Все статусы</option></select></label></div>
+<p id="scope"></p><div id="orders"></div><button id="more" hidden>Следующая страница</button></section>
+<section id="access" hidden><h2>Доступ менеджеров</h2><p>Доступ только к CRM прямых заказов. Не даёт доступа к финансам, складу и остальному кабинету. Сотрудник входит с приглашённым Google-адресом.</p><form id="invite"><label>Email Google <input type="email" name="email" required></label><button>Разрешить доступ</button></form><p id="accessNotice" role="status"></p><div id="managers"></div></section>
+</main><dialog id="editor"><form id="card"><h2>Карточка заказа</h2><div class="fields">
+<label>Имя клиента<input name="customer" required maxlength="180"></label><label>Телефон<input name="phone" type="tel" maxlength="60"></label>
+<label>Предпочтительный способ связи<select name="contactMethod"></select></label><label>Контакт / ник<input name="contactHandle" maxlength="180"></label>
+<label>Товар<input name="product" required maxlength="180"></label><label>Ссылка на товар (HTTPS)<input name="productUrl" type="url" maxlength="900"></label>
+<label>Канал<input name="channel" maxlength="180"></label><label>Ответственный<input name="person" maxlength="180"></label><label>Этап<select name="stage"></select></label><label>Срок<input name="deadline" type="date"></label>
+<label>Количество<input name="count" type="number" min="1" max="10000" required></label><label>Цена за единицу, ₽<input name="unit" type="number" min="0" max="1000000000" step="0.01"></label>
+<label>Получено, ₽ (подтверждённо)<input name="paid" type="number" min="0" max="1000000000" step="0.01"></label>
+<label class="wide">Комментарий<textarea name="note" rows="3" maxlength="1200"></textarea></label></div>
+<p id="evidence"></p><p id="saveNotice" role="status"></p><div class="actions"><button type="submit">Сохранить</button><button id="cancel" type="button">Закрыть</button></div></form><section id="history"></section></dialog>
+<script type="module" src="/crm-manager.mjs"></script></body></html>
