@@ -1,5 +1,6 @@
 import {onRequestGet as ownerSession} from '../auth/me.js';
 import {rangeFor,buildSocialReport,MAX_POSTS,MAX_OBSERVATIONS} from '../../../workers/content-factory/social-report.mjs';
+import {readPublicTelegram} from '../../../workers/content-factory/public-telegram.mjs';
 const DEFAULT_ORIGIN='https://autosklad63-office-staging.pages.dev',PATH='/api/marketing/social';
 const reply=(status,data)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff'}});
 const auth=async(request,env)=>(await ownerSession({request,env})).status;
@@ -28,6 +29,7 @@ export function createSocialMarketingApi({authorize=auth,now=Date.now}={}){
    catch{historyAvailable=false;}
    const report=buildSocialReport({posts:posts.results,observations,runtime,vkGroup:env.CONTENT_VK_GROUP_ID,range,now:t});
    report.coverage.historyAvailable=historyAvailable;
+   try{report.publicTelegram=await readPublicTelegram(db,range,t)}catch{report.publicTelegram={available:false,snapshots:[],latest:null,lastCollector:null,scope:'official_public_preview_sample_not_reach'}}
    return reply(200,report);
   }catch{return reply(503,{code:'social_summary_unavailable'});}
  };
