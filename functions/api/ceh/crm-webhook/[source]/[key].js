@@ -1,4 +1,4 @@
-import {SOURCES,readBoundedText,normalizeIncoming,receiptId,reply,crmLocal} from '../../crm-core.mjs';
+import {SOURCES,readBoundedText,normalizeIncoming,receiptId,reply,crmLocal,parseFormEncoded} from '../../crm-core.mjs';
 const ENV_KEYS={autosklad63:'CEH_AUTOSKLAD_WEBHOOK_SECRET',vesta63:'CEH_VESTA_WEBHOOK_SECRET'};
 async function equal(a,b){
  if(typeof b!=='string'||b.length<32||b.length>160||typeof a!=='string'||a.length!==b.length)return false;
@@ -15,7 +15,7 @@ export async function onRequest({request:r,env,params}){
  try{
   const raw=await readBoundedText(r,24000);
   if(/^application\/json(?:;|$)/i.test(type))body=JSON.parse(raw);
-  else if(/^application\/x-www-form-urlencoded(?:;|$)/i.test(type))body=Object.fromEntries(new URLSearchParams(raw));
+  else if(/^application\/x-www-form-urlencoded(?:;|$)/i.test(type))body=parseFormEncoded(raw);
   else return reply(415,{code:'content_type'});
   if(source==='vesta63'&&body?.test==='test'&&Object.keys(body).length===1)return new Response('ok',{headers:{'Cache-Control':'no-store'}});
  }catch(err){return reply(err.message==='size'?413:400,{code:'invalid'})}

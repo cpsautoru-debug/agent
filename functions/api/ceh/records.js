@@ -6,7 +6,7 @@ import {crmIdentity} from './crm-auth.mjs';
 const headers={'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff'};
 const reply=(status,body)=>Response.json(body,{status,headers});
 const fail=(status,code)=>reply(status,{code});
-const keys=['customer','product','channel','deadline','person','note','stage','count','unit','paid','rate','kind','id','rev','created','phone','contactMethod','contactHandle','productUrl','sourcePageUrl','source','externalId','priceKnown','priority'];
+const keys=['customer','product','channel','deadline','person','note','stage','count','unit','paid','rate','kind','id','rev','created','phone','contactMethod','contactHandle','productUrl','sourcePageUrl','source','externalId','priceKnown','priority','email','vehicleModel','sourceFormId','consentField','consentValue','consentStatus'];
 const stages=['Заявка','Принят','Раскрой','Пошив','ОТК','Упаковка','Готов','Отгружен','Отменён'];
 const day=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 export function valid(v){
@@ -19,7 +19,7 @@ export function valid(v){
  if(!['order','task','ad'].includes(v.kind)||!(v.kind==='order'?stages:['Открыто','Готово']).includes(v.stage))return false;
  if(v.kind==='order'&&(!v.customer.trim()||!validateCrmFields(v)))return false;
  if(Object.hasOwn(v,'priority')&&(v.kind!=='task'||!['Высокий','Обычный','Низкий'].includes(v.priority)))return false;
- if(v.kind!=='order'&&['phone','contactMethod','contactHandle','productUrl','sourcePageUrl','source','externalId','priceKnown'].some(k=>Object.hasOwn(v,k)))return false;
+ if(v.kind!=='order'&&['phone','contactMethod','contactHandle','productUrl','sourcePageUrl','source','externalId','priceKnown','email','vehicleModel','sourceFormId','consentField','consentValue','consentStatus'].some(k=>Object.hasOwn(v,k)))return false;
  return Number.isSafeInteger(v.count)&&v.count>0&&v.count<=10000&&['unit','rate','paid'].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0&&v[k]<=1e11)&&v.paid<=v.unit*v.count;
 }
 export function createRecordsHandler({crmOnly=false}={}){return async function onRequest(ctx){
@@ -51,7 +51,7 @@ export function createRecordsHandler({crmOnly=false}={}){return async function o
   if(rev>0){const old=await db.prepare('SELECT payload FROM ceh_private_register_v2 WHERE id=? AND rev=?').bind(id,rev).first();
    if(!old)return fail(409,'conflict');const previous=JSON.parse(old.payload);
    if(crmOnly&&previous.kind!=='order')return fail(403,'access');
-   if(previous.kind!==payload.kind||['source','externalId'].some(k=>(previous[k]??'')!==(payload[k]??'')))return fail(400,'immutable_source');
+   if(previous.kind!==payload.kind||['source','externalId','sourceFormId','consentField','consentValue','consentStatus'].some(k=>(previous[k]??'')!==(payload[k]??'')))return fail(400,'immutable_source');
   }
   if(rev===0&&(payload.source||payload.externalId))return fail(400,'invalid_source');
   const result=rev===0?await db.prepare('INSERT OR IGNORE INTO ceh_private_register_v2(id,rev,payload,updated) VALUES (?,1,?,CURRENT_TIMESTAMP)').bind(id,JSON.stringify(payload)).run():

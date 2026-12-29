@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),stages=['Заявка','Принят','Раскрой','Пошив','ОТК','Упаковка','Готов','Отгружен','Отменён'],methods=['','Телефон','Telegram','WhatsApp','VK','SMS','Email','Не указан'];
+const $=id=>document.getElementById(id),stages=['Заявка','Принят','Раскрой','Пошив','ОТК','Упаковка','Готов','Отгружен','Отменён'],methods=['','Телефон','Telegram','WhatsApp','VK','Max','SMS','Email','Не указан'];
 const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
 const button=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=fn;return b};
 function link(label,url){const a=node('a',label);try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password)return node('span',label);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return node('span',label)}}
@@ -19,12 +19,14 @@ function render(){
  const query=$('search').value.toLowerCase().trim(),stage=$('stage').value;
  const visible=rows.filter(x=>(!stage||x.stage===stage)&&[x.customer,x.phone,x.product,x.channel,x.person].some(s=>String(s||'').toLowerCase().includes(query)));
  $('orders').replaceChildren(...visible.map(x=>{
-  const card=node('article'),h=node('h3',x.product),info=node('p',[x.customer,x.phone,x.contactMethod,x.contactHandle].filter(Boolean).join(' · ')),details=node('p',[x.channel,x.person||'Не назначен',x.created,x.deadline?'Срок '+x.deadline:''].filter(Boolean).join(' · ')),bar=node('div');
+  const card=node('article'),h=node('h3',x.product),info=node('p',[x.customer,x.phone,x.contactMethod,x.contactHandle,x.email&&x.email!==x.contactHandle?x.email:''].filter(Boolean).join(' · ')),details=node('p',[x.channel,x.vehicleModel,x.person||'Не назначен',x.created,x.deadline?'Срок '+x.deadline:''].filter(Boolean).join(' · ')),bar=node('div');
   const price=x.priceKnown===false?'Цена уточняется':money(x.unit*x.count)+' · получено '+money(x.paid);
   bar.append(node('span',x.stage,'tag'),node('strong',price),button('Карточка',()=>edit(x)));
   if(x.productUrl)bar.append(link('Товар',x.productUrl));else if(x.sourcePageUrl)bar.append(link('Страница заявки',x.sourcePageUrl));
   const phone=String(x.phone||'').replace(/[^+\d]/g,'');if(/^\+?\d{7,15}$/.test(phone)){const a=node('a','Позвонить');a.href='tel:'+phone;bar.append(a);if(x.contactMethod==='WhatsApp')bar.append(link('WhatsApp','https://wa.me/'+phone.replace('+','')))}
   const tg=String(x.contactHandle||'').replace(/^@/,'');if(x.contactMethod==='Telegram'&&/^[A-Za-z0-9_]{5,32}$/.test(tg))bar.append(link('Telegram','https://t.me/'+tg));
+  for(const [kind,hosts] of [['Telegram',['t.me']],['VK',['vk.com','vk.ru']],['Max',['max.ru']]])if(x.contactMethod===kind){try{const u=new URL(x.contactHandle||'');if(u.protocol==='https:'&&hosts.includes(u.hostname)&&!u.username&&!u.password)bar.append(link(kind,u.href))}catch{}}
+  if(x.contactMethod==='Email'&&/^[a-z0-9.!#$%&'*+/=?^_\x60{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}$/i.test(x.email||x.contactHandle||'')){const a=node('a','Email');a.href='mailto:'+(x.email||x.contactHandle);bar.append(a)}
   card.append(h,info,details,bar);return card
  }));
  if(!visible.length)$('orders').append(node('p','На этой странице нет подходящих заявок.'))
@@ -58,7 +60,7 @@ async function edit(x){
  current=x||{kind:'order',id:crypto.randomUUID(),rev:0,customer:'',product:'',created:today(),stage:'Заявка',deadline:'',phone:'',contactHandle:'',contactMethod:'',productUrl:'',channel:'',person:'',note:'',count:1,unit:0,paid:0,rate:0,priceKnown:false};
  const card=$('card');for(const name of ['customer','phone','contactMethod','contactHandle','product','productUrl','channel','person','stage','deadline','note','count'])card.elements[name].value=current[name]??'';
  card.elements.unit.value=current.priceKnown===false?'':current.unit/100;card.elements.paid.value=current.paid/100;
- $('evidence').textContent=current.source?'Источник: '+current.source+' · ID '+current.externalId:'Ручная запись';
+ $('evidence').textContent=current.source?'Источник: '+current.source+' · ID '+current.externalId+(current.sourceFormId?' · '+current.sourceFormId:'')+(current.vehicleModel?' · '+current.vehicleModel:'')+' · согласие: '+({yes:'получен положительный ответ',no:'нет',not_provided:'поле отсутствует',unrecognized:'проверить ответ'}[current.consentStatus]||'не подтверждено'):'Ручная запись';
  $('saveNotice').textContent='';$('history').replaceChildren();$('editor').showModal();
  if(current.rev>0){const target=current.id;try{const v=await api('/api/ceh/crm-history?id='+encodeURIComponent(target));if(current?.id!==target||!$('editor').open)return;$('history').append(node('h3','История изменений с подключения CRM'),...v.items.map(h=>node('p',[h.changed_at,h.stage,h.person,money(h.paid)].filter(Boolean).join(' · '))),...(v.truncated?[node('p','Показаны последние 50 изменений.')]:[]))}catch{if(current?.id===target)$('history').append(node('p','История пока недоступна.'))}}
 }

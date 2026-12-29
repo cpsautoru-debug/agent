@@ -24,7 +24,7 @@ test('local owner credential, manager issuance, contact data, duplicate and revo
  assert.equal((await app(req('/api/ceh/crm-access',{cookie:managerCookie}))).status,403);
  assert.equal((await app(req('/api/ceh/records',{cookie:managerCookie}))).status,401);
  assert.equal((await app(req('/api/ceh/crm-access',{cookie:ownerCookie,body:{email:'manager-fixture',action:'invite'}}))).status,409);
- const hook='/api/ceh/crm-webhook/autosklad63/'+config.autoskladSecret,lead={externalId:'fixture-order',customer:'Fixture',phone:'+79000000000',product:'Fixture product'};
+ const hook='/api/ceh/crm-webhook/autosklad63/'+config.autoskladSecret,lead={consent:true,externalId:'fixture-order',customer:'Fixture',phone:'+79000000000',product:'Fixture product'};
  const first=await app(req(hook,{body:lead}));assert.equal(first.status,200);assert.equal((await first.json()).duplicate,false);
  assert.equal((await(await app(req(hook,{body:lead}))).json()).duplicate,true);
  const list=await app(req('/api/ceh/crm',{cookie:managerCookie}));assert.equal(list.status,200);assert.equal((await list.json()).items[0].customer,'Fixture');

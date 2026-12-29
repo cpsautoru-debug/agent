@@ -1,5 +1,5 @@
 export const SOURCES=Object.freeze({autosklad63:'АвтоСклад63 · сайт',vesta63:'Vesta63 · Tilda'});
-export const METHODS=['','Телефон','Telegram','WhatsApp','VK','SMS','Email','Не указан'];
+export const METHODS=['','Телефон','Telegram','WhatsApp','VK','Max','SMS','Email','Не указан'];
 const plain=(x,n)=>typeof x==='string'&&x.length<=n&&!/[\u0000-\u001f\u007f]/.test(x);
 export function safeHttpUrl(value){
  if(value==='')return true;
@@ -14,7 +14,7 @@ export function normalizedPhone(value){
  return digits.length>=7&&digits.length<=15?'+'+digits:null
 }
 export function validateCrmFields(v){
- for(const k of ['phone','contactMethod','contactHandle','productUrl','sourcePageUrl','source','externalId','priceKnown']){
+ for(const k of ['phone','contactMethod','contactHandle','productUrl','sourcePageUrl','source','externalId','priceKnown','email','vehicleModel','sourceFormId','consentField','consentValue','consentStatus']){
   if(!Object.hasOwn(v,k))continue;
   if(k==='phone'&&normalizedPhone(v[k])===null)return false;
   if(k==='contactMethod'&&!METHODS.includes(v[k]))return false;
@@ -22,8 +22,12 @@ export function validateCrmFields(v){
   if(['productUrl','sourcePageUrl'].includes(k)&&!safeHttpUrl(v[k]))return false;
   if(k==='source'&&v[k]!==''&&!Object.hasOwn(SOURCES,v[k]))return false;
   if(k==='externalId'&&!plain(v[k],160))return false;
-  if(k==='priceKnown'&&typeof v[k]!=='boolean')return false
+  if(k==='priceKnown'&&typeof v[k]!=='boolean')return false;
+  if(k==='email'&&v[k]!==''&&normalizeEmail(v[k])!==v[k])return false;
+  if(['vehicleModel','sourceFormId','consentField','consentValue'].includes(k)&&!plain(v[k],180))return false;
+  if(k==='consentStatus'&&!['yes','no','not_provided','unrecognized'].includes(v[k]))return false
  }
+ if(!v.source&&['sourceFormId','consentField','consentValue','consentStatus'].some(k=>v[k]))return false;
  return !!v.source===!!v.externalId
 }
 export async function readBoundedText(request,max=24000){
@@ -54,24 +58,102 @@ export function urlForSite(value,hosts){
  const selected=new URLSearchParams();for(const key of ['category','model','sku','id','product'])if(u.searchParams.get(key))selected.set(key,u.searchParams.get(key));
  u.search=selected.toString();u.hash='';return u.href.length<=900?u.href:''
 }
+// Repeated form fields are preserved; identical or empty duplicates collapse.
+// Conflicting scalar values require source-side review rather than last-value wins.
+export function parseFormEncoded(raw){
+ const result=Object.create(null);
+ for(const [key,value] of new URLSearchParams(raw)){if(!Object.hasOwn(result,key))result[key]=value;else if(Array.isArray(result[key]))result[key].push(value);else result[key]=[result[key],value]}
+ return result
+}
+function scalar(body,names,normalize=v=>v.trim()){
+ const values=[];
+ for(const name of names){
+  if(!Object.hasOwn(body,name))continue;
+  const input=Array.isArray(body[name])?body[name]:[body[name]];
+  for(const raw of input){
+   if(raw===null||raw===undefined||raw==='')continue;
+   if(typeof raw!=='string')throw Error('invalid');if(!raw.trim())continue;
+   const value=normalize(raw);
+   if(value===null)throw Error('invalid');
+   if(value&&!values.includes(value))values.push(value)
+  }
+ }
+ if(values.length>1)throw Error('ambiguous');
+ return values[0]||''
+}
+function method(value){
+ const raw=value.trim();if(METHODS.includes(raw)&&raw)return raw;
+ return {phone:'Телефон',telephone:'Телефон',telegram:'Telegram',whatsapp:'WhatsApp',vk:'VK',max:'Max','макс':'Max',sms:'SMS',email:'Email'}[raw.toLowerCase()]||null
+}
+function validHandle(value,kind){
+ if(!plain(value,180)||!value||/^(?:нет|none|undefined|null|test|тест|n\/a|[-.]+)$/i.test(value))return false;
+ if(kind==='Email')return normalizeEmail(value)!==null;
+ if(kind==='Telegram'){
+  if(/^@?[A-Za-z0-9_]{5,32}$/.test(value))return true;
+  try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='t.me'&&/^\/[A-Za-z0-9_]{5,32}\/?$/.test(u.pathname)&&!u.search&&!u.hash&&!u.username&&!u.password}catch{return false}
+ }
+ if(['VK','Max'].includes(kind)){
+  if(/^@?[A-Za-z0-9_.-]{3,80}$/.test(value))return true;
+  try{const u=new URL(value),hosts=kind==='VK'?['vk.com','vk.ru']:['max.ru'];return u.protocol==='https:'&&hosts.includes(u.hostname)&&/^\/[A-Za-z0-9_\/.%-]{2,140}$/.test(u.pathname)&&!u.search&&!u.hash&&!u.username&&!u.password}catch{return false}
+ }
+ // Only explicitly supplied contact address/handle, never arbitrary free-form text.
+ return /^@?[A-Za-z0-9_.-]{3,80}$/.test(value)
+}
 export function normalizeIncoming(source,body,{hosts=[],referer='',now=new Date()}={}){
  if(!Object.hasOwn(SOURCES,source)||!body||typeof body!=='object'||Array.isArray(body))throw Error('invalid');
- const pick=(...names)=>{for(const name of names){if(typeof body[name]==='string'&&body[name].trim())return body[name].trim()}return ''};
+ const pick=(...names)=>scalar(body,names);
  const externalId=pick('externalId','tranid','orderId','leadId');
  const customer=pick('customer','Name','name','Имя')||'Имя не указано';
- const phone=normalizedPhone(pick('phone','Phone','tel','Телефон'));
- const product=pick('product','Product','Товар','productName','product_name')||'Заявка с сайта · уточнить товар';
- const contactHandle=pick('contactHandle','Email','email','telegram','Telegram');
- const rawMethod=pick('contactMethod','ContactMethod','Связь');
- const methodMap={phone:'Телефон',telegram:'Telegram',whatsapp:'WhatsApp',vk:'VK',sms:'SMS',email:'Email'};
- const contactMethod=METHODS.includes(rawMethod)&&rawMethod?rawMethod:methodMap[rawMethod.toLowerCase()]||(phone?'Телефон':pick('telegram','Telegram')?'Telegram':contactHandle.includes('@')?'Email':'Не указан');
+ let phone=scalar(body,['phone','Phone','tel','Телефон'],normalizedPhone);
+ let email=scalar(body,['Email','email'],v=>normalizeEmail(v));
+ const vehicleModel=pick('car','Модель','vehicleModel','model');
+ const genericProduct=vehicleModel?'Запрос по автомобилю '+vehicleModel.slice(0,115)+' · уточнить товар':'Заявка с сайта · уточнить товар';
+ const explicitProduct=pick('product','Product','Товар','productName','product_name');
+ const product=explicitProduct||genericProduct;
+ const rawMethod=scalar(body,['contactMethod','ContactMethod','Связь','messenger-type'],method);
+ let handle=pick('contactHandle','telegram','Telegram');
+ const messengerId=pick('messenger-id');
+ if(handle&&messengerId&&handle!==messengerId)throw Error('ambiguous');
+ if(handle&&normalizeEmail(handle)){if(email&&email!==normalizeEmail(handle))throw Error('ambiguous');email=normalizeEmail(handle);handle=''}
+ const contactMethod=rawMethod||(phone?'Телефон':pick('telegram','Telegram')?'Telegram':email?'Email':'Не указан');
+ // The consultation block has no Name and repeats hidden/text messenger-id.
+ // A real phone from it becomes phone; a validated messenger handle remains a handle.
+ if(messengerId){
+  if(!rawMethod)throw Error('invalid');
+  const messengerPhone=normalizedPhone(messengerId);
+  if(messengerPhone){
+   if(phone&&phone!==messengerPhone)throw Error('ambiguous');
+   phone=messengerPhone;
+  }else{
+   if(['Телефон','SMS','WhatsApp'].includes(contactMethod)||!validHandle(messengerId,contactMethod))throw Error('invalid');
+   handle=messengerId
+  }
+ }
+ if(handle){
+  const handlePhone=normalizedPhone(handle);
+  if(handlePhone){if(phone&&phone!==handlePhone)throw Error('ambiguous');phone=handlePhone;handle=''}
+  else if(!validHandle(handle,contactMethod))throw Error('invalid')
+ }
+ const contactHandle=handle||email;
+ if(!phone&&!contactHandle)throw Error('invalid');
+ if(['Телефон','SMS','WhatsApp'].includes(contactMethod)&&!phone)throw Error('invalid');
+ if(contactMethod==='Email'&&!email&&!normalizeEmail(contactHandle))throw Error('invalid');
  const productUrl=urlForSite(pick('productUrl','product_url','ProductUrl'),hosts);
  const sourcePageUrl=urlForSite(pick('sourcePageUrl','pageUrl','page_url','url','Url')||referer,hosts);
- const comment=pick('note','Comment','Comments','comment','Комментарий').replace(/[\r\n\t]+/g,' ');
- if(!plain(externalId,160)||!externalId||phone===null||(!phone&&!contactHandle)||!plain(customer,180)||!plain(product,180)||!plain(contactHandle,180)||!plain(comment,24000))throw Error('invalid');
- // Incoming lead is not a paid sale. No amounts inferred from untrusted browser fields.
- return {kind:'order',customer,phone,contactMethod,contactHandle,product,productUrl,sourcePageUrl,source,externalId,channel:SOURCES[source],
- deadline:'',person:'',note:comment.length>1200?comment.slice(0,1180)+'… [уточнить]':comment,stage:'Заявка',count:1,unit:0,paid:0,rate:0,priceKnown:false,created:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(now)}
+ const comment=scalar(body,['note','Comment','Comments','comment','Комментарий','form-spec-comments'],v=>v.trim().replace(/[\r\n\t]+/g,' '));
+ const sourceFormId=source==='autosklad63'?pick('form','sourceFormId'):pick('formid','sourceFormId');
+ const consentField=source==='autosklad63'?'consent':'consent_vesta63_20261215';
+ const consentRaw=body[consentField];const consentBody=typeof consentRaw==='boolean'?{...body,[consentField]:String(consentRaw)}:body;
+ const consentValue=scalar(consentBody,[consentField],v=>v.trim());
+ const yes=/^(?:true|yes|on|1|да|согласен|согласна)$/i,no=/^(?:false|no|off|0|нет)$/i;
+ const consentStatus=!consentValue?'not_provided':yes.test(consentValue)?'yes':no.test(consentValue)?'no':'unrecognized';
+ // Autosklad quick order requires an affirmative consent and an empty honeypot.
+ if(source==='autosklad63'&&(consentStatus!=='yes'||pick('website')||!phone||(!vehicleModel&&!explicitProduct)))throw Error('invalid');
+ if(source==='vesta63'&&consentStatus==='no')throw Error('invalid');
+ if(!plain(externalId,160)||!externalId||!plain(customer,180)||!plain(product,180)||!plain(contactHandle,180)||!plain(vehicleModel,180)||!plain(sourceFormId,180)||!plain(consentValue,180)||!plain(comment,24000))throw Error('invalid');
+ // Incoming lead is not a paid sale. No amounts or cart products inferred from untrusted fields.
+ return {kind:'order',customer,phone,contactMethod,contactHandle,email,vehicleModel,product,productUrl,sourcePageUrl,source,externalId,sourceFormId,
+ consentField,consentValue,consentStatus,channel:SOURCES[source],deadline:'',person:'',note:comment.length>1200?comment.slice(0,1180)+'… [уточнить]':comment,stage:'Заявка',count:1,unit:0,paid:0,rate:0,priceKnown:false,created:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(now)}
 }
 
 export function crmLocal(env,request){

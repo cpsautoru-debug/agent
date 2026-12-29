@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {normalizeIncoming,receiptId,validateCrmFields} from '../../functions/api/ceh/crm-core.mjs';
+import {normalizeIncoming,receiptId,validateCrmFields,parseFormEncoded} from '../../functions/api/ceh/crm-core.mjs';
 import {createSession,createCrmSession,verifySession} from '../../functions/api/auth/session.js';
 import {createGoogleCallbackHandler} from '../../functions/api/auth/google/callback.js';
 import {bindApprovedCrmManager,crmIdentity} from '../../functions/api/ceh/crm-auth.mjs';
@@ -23,7 +23,7 @@ const session=async sub=>(await createSession(sub,env.OFFICE_SESSION_SECRET)).sp
 const ownerCookie=await session('owner-id'),managerCookie=(await createCrmSession('mgr-id',env.OFFICE_SESSION_SECRET)).split(';')[0],otherCookie=(await createCrmSession('other-id',env.OFFICE_SESSION_SECRET)).split(';')[0];
 const request=(path,cookie,body,headers={})=>new Request(origin+path,{method:body?'POST':'GET',headers:{Cookie:cookie||'',Origin:origin,'Content-Type':'application/json','X-Ceh-Action':'save',...headers},body:body?JSON.stringify(body):undefined});
 const invoke=(handler,path,cookie,body,headers)=>handler({env,request:request(path,cookie,body,headers)});
-const testLead={externalId:'lead-example',customer:'Synthetic customer',phone:'8 (900) 000-00-00',product:'Example covers',productUrl:'https://autosklad63.ru/catalog/?sku=demo&phone=secret&category=covers',note:'example note'};
+const testLead={consent:true,externalId:'lead-example',customer:'Synthetic customer',phone:'8 (900) 000-00-00',product:'Example covers',productUrl:'https://autosklad63.ru/catalog/?sku=demo&phone=secret&category=covers',note:'example note'};
 const webhookCall=(source,key,body)=>webhook({env,params:{source,key},request:request('/api/ceh/crm-webhook/'+source+'/'+key,'',body)});
 test('Tilda/website normalization preserves only allowed fields, does not infer payment',async()=>{
  const x=normalizeIncoming('autosklad63',testLead,{hosts:['autosklad63.ru']});
@@ -94,4 +94,23 @@ test('Cloudflare runtime fails closed for personal records even if a secret exis
  assert.ok(orders.every(x=>x.kind!=='order'));
  const existing=(await(await invoke(crm,'/api/ceh/crm',ownerCookie)).json()).items[0];
  assert.equal((await records({env:cloud,request:request('/api/ceh/records',ownerCookie,existing)})).status,503);
+});
+
+test('Actual Tilda home/model/cart and messenger consultation aliases, repeated fields and consent',()=>{
+ const hosts=['vesta63.ru'];
+ const home=normalizeIncoming('vesta63',{tranid:'home-1',formid:'form2483794051',Name:'Fixture',Phone:'+79000000000',comment:'Seat covers',consent_vesta63_20261215:'yes'},{hosts});
+ assert.equal(home.sourceFormId,'form2483794051');assert.equal(home.consentStatus,'yes');assert.equal(home.note,'Seat covers');
+ assert.throws(()=>normalizeIncoming('vesta63',{tranid:'refusal',Name:'Fixture',Phone:'+79000000000',consent_vesta63_20261215:'no'},{hosts}));
+ const form=parseFormEncoded('tranid=consult-1&formid=form2490799001&messenger-type=Max&messenger-id=&messenger-id=%40fixture_max');
+ assert.deepEqual(form['messenger-id'],['','@fixture_max']);const consult=normalizeIncoming('vesta63',form,{hosts});
+ assert.equal(consult.customer,'Имя не указано');assert.equal(consult.contactMethod,'Max');assert.equal(consult.contactHandle,'@fixture_max');assert.equal(consult.consentStatus,'not_provided');
+ const telephone=normalizeIncoming('vesta63',parseFormEncoded('tranid=consult-2&messenger-type=%D0%A2%D0%B5%D0%BB%D0%B5%D1%84%D0%BE%D0%BD&messenger-id=&messenger-id=%2B79000000000'),{hosts});assert.equal(telephone.phone,'+79000000000');
+ assert.throws(()=>normalizeIncoming('vesta63',{...form,'messenger-id':['@fixture_max','@different']},{hosts}));
+ assert.throws(()=>normalizeIncoming('vesta63',{...form,'messenger-id':'test'},{hosts}));
+ assert.throws(()=>normalizeIncoming('vesta63',{...form,'messenger-type':'Телефон','messenger-id':'@fixture_max'},{hosts}));
+ const model=normalizeIncoming('vesta63',{tranid:'model-1','Модель':'Priora','Имя':'Fixture','Телефон':'+79000000001','Комментарий':'fixture'},{hosts});assert.equal(model.vehicleModel,'Priora');assert.ok(model.product.includes('уточнить товар'));
+ const cart=normalizeIncoming('vesta63',{tranid:'cart-1',Name:'Fixture',Phone:'+79000000001',Email:'fixture@example.invalid',Delivery:'test',paymentsystem:'test','form-spec-comments':'test note',products:[{name:'unverified cart structure'}]},{hosts});assert.equal(cart.product,'Заявка с сайта · уточнить товар');assert.equal(cart.email,'fixture@example.invalid');assert.equal(cart.note,'test note');assert.equal(cart.priceKnown,false);
+ const quick=normalizeIncoming('autosklad63',{externalId:'saved-quick-1',car:'Lada Granta',phone:'8 (900) 000-00-00',name:'',note:'fixture',website:'',form:'quick-order',consent:true},{hosts:['autosklad63.ru']});assert.equal(quick.customer,'Имя не указано');assert.equal(quick.vehicleModel,'Lada Granta');assert.equal(quick.productUrl,'');assert.equal(quick.consentStatus,'yes');
+ assert.throws(()=>normalizeIncoming('autosklad63',{externalId:'saved-quick-2',car:'Lada Granta',phone:'+79000000001',consent:false},{hosts:['autosklad63.ru']}));
+ assert.throws(()=>normalizeIncoming('autosklad63',{externalId:'saved-quick-3',car:'Lada Granta',phone:'+79000000001',consent:true,website:'spam'},{hosts:['autosklad63.ru']}));
 });
