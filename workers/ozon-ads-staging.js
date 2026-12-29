@@ -192,6 +192,49 @@ async function handleAdsRequest(request,env){
     return reply(outcome.status,outcome.body);
 }
 
+
+function marketingWindow(month,now=Date.now()){
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(new Date(now));
+ if(!validMonth(month)||month>today.slice(0,7))return null;
+ const [y,m]=month.split('-').map(Number),last=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+ return {first:month+'-01',last:last<today?last:today};
+}
+const marketingInt=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0?x:typeof x==='string'&&/^\d{1,15}$/.test(x)&&Number.isSafeInteger(Number(x))?Number(x):null;
+const raws=x=>Array.isArray(x)?x:Array.isArray(x?.rows)?x.rows:Array.isArray(x?.items)?x.items:Array.isArray(x?.data)?x.data:null;
+const cid=x=>typeof x==='string'&&/^\d{1,20}$/.test(x)?x:Number.isSafeInteger(x)&&x>0?String(x):null;
+const pick=(row,keys,parse)=>{for(const key of keys)if(Object.hasOwn(row,key))return parse(row[key]);return null};
+export function summarizeOzonMarketingStats(root){
+ const rows=raws(root);
+ if(!rows||rows.length>10000||rows.some(x=>!x||typeof x!=='object'||Array.isArray(x)))return {status:'unrecognized',fields:[],rows:[],totals:null};
+ const fields=[...new Set(rows.slice(0,20).flatMap(Object.keys))].filter(k=>/^[A-Za-z_][A-Za-z0-9_]{0,80}$/.test(k)).slice(0,60);
+ if(!rows.length)return {status:'empty_unconfirmed',fields,rows:[],totals:null};
+ const mapped=rows.map(r=>({id:cid(r.campaignId??r.id),name:typeof (r.title??r.name)==='string'?(r.title??r.name).slice(0,200):'',impressions:pick(r,['views','impressions'],marketingInt),clicks:pick(r,['clicks'],marketingInt),orders:pick(r,['orders','ordersCount'],marketingInt),expenseKopecks:pick(r,['expense','moneySpent','spent'],decimalKopecks),orderValueKopecks:pick(r,['ordersMoney','sales','ordersAmount','ordersSum'],decimalKopecks)}));
+ if(mapped.some(r=>!r.id)||new Set(mapped.map(r=>r.id)).size!==mapped.length)return {status:'unverified_identity',fields,rows:[],totals:null};
+ const summ=k=>mapped.every(r=>Number.isSafeInteger(r[k])&&r[k]>=0)&&Number.isSafeInteger(mapped.reduce((s,r)=>s+r[k],0))?mapped.reduce((s,r)=>s+r[k],0):null;
+ return {status:'campaign_stats',fields,rows:mapped.slice(0,200),totals:Object.fromEntries(['impressions','clicks','orders','expenseKopecks','orderValueKopecks'].map(k=>[k,summ(k)]))};
+}
+export async function readOzonMarketing(month,env,fetcher=fetch){
+ const window=marketingWindow(month);if(!window)return {status:400,body:{code:'invalid_period'}};
+ if(!env?.OZON_PERFORMANCE_CLIENT_ID||!env?.OZON_PERFORMANCE_CLIENT_SECRET)return {status:503,body:{code:'ozon_credentials_missing'}};
+ try{
+ const token=await fetchJson(fetcher,HOST+'/api/client/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_id:env.OZON_PERFORMANCE_CLIENT_ID,client_secret:env.OZON_PERFORMANCE_CLIENT_SECRET,grant_type:'client_credentials'})});
+ if(!token.ok||typeof token.data?.access_token!=='string'||!token.data.access_token)return {status:503,body:{code:'ozon_token_unavailable'}};
+ const headers={authorization:'Bearer '+token.data.access_token,accept:'application/json'};
+ const get=(path,range)=>{const u=new URL(HOST+path);if(range){u.searchParams.set('dateFrom',window.first);u.searchParams.set('dateTo',window.last)}return fetchJson(fetcher,u.toString(),{method:'GET',headers}).catch(()=>({ok:false,status:503}))};
+ const [expense,campaign,stats]=await Promise.all([get('/api/client/statistics/expense/json',true),get('/api/client/campaign',false),get('/api/client/statistics/campaign/product/json',true)]);
+ const rows=expense.ok?raws(expense.data):null;
+ let spending=null,expenseRows=null;
+ if(rows&&rows.length<=10000&&rows.every(r=>r&&typeof r==='object'&&!Array.isArray(r))){
+  expenseRows=rows.length;const a=expenseColumnAudit(rows,'moneySpent');if(Number.isSafeInteger(a.rawColumnSumKopecks)&&a.rawColumnSumKopecks>=0)spending=a.rawColumnSumKopecks;
+ }
+ const available=campaign.ok&&Array.isArray(campaign.data?.list)&&campaign.data.list.length<=10000;
+ const rawList=available?campaign.data.list.map(c=>({id:cid(c.id),name:typeof c.title==='string'?c.title.slice(0,200):'',state:typeof c.state==='string'?c.state.slice(0,100):null,paymentType:typeof c.paymentType==='string'?c.paymentType.slice(0,100):null})):null;
+ const campaigns=rawList&&rawList.every(c=>c.id)&&new Set(rawList.map(c=>c.id)).size===rawList.length?rawList:null;
+ const report=stats.ok?summarizeOzonMarketingStats(stats.data):{status:'unavailable',fields:[],rows:[],totals:null};
+ return {status:200,body:{code:'ozon_marketing_summary',month,dateFrom:window.first,dateTo:window.last,readOnly:true,changedRecords:0,source:'OZON_PERFORMANCE_API',expenseKopecks:spending,expenseRows,campaigns:campaigns?.slice(0,200)??null,campaignCount:campaigns?.length??null,stats:report,financeReconciled:false}};
+ }catch{return {status:503,body:{code:'ozon_marketing_unavailable'}}}
+}
+
 export default class OzonAdsWorker extends WorkerEntrypoint {
   fetch(request){return handleAdsRequest(request,this.env);}
 }
@@ -204,6 +247,12 @@ export class OzonAdsInternal extends WorkerEntrypoint {
 
   // Named entrypoints use RPC methods, not an HTTP fetch() subrequest.
   // Only the authenticated Pages owner backend knows the shared token.
+  async marketingSummary(month,sharedToken){
+   const env=this.env;
+   if(typeof env?.ADS_READ_TOKEN!=='string'||env.ADS_READ_TOKEN.length<32)return {status:503,body:{code:'private_access_not_configured'}};
+   if(typeof sharedToken!=='string'||sharedToken!==env.ADS_READ_TOKEN)return {status:401,body:{code:'unauthorized'}};
+   return readOzonMarketing(month,env);
+  }
   async campaignPreview(month,sharedToken){
     const env=this.env;
     if(typeof env?.ADS_READ_TOKEN!=='string'||env.ADS_READ_TOKEN.length<32)return {status:503,body:{code:'private_access_not_configured'}};

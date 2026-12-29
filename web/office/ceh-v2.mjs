@@ -64,7 +64,7 @@ function install(){
   document.addEventListener('office:orders-rendered',ev=>{orders=ev.detail;repaint()});
   document.addEventListener('office:pnl-rendered',ev=>{financial=ev.detail;repaint()});
   window.addEventListener('ms:production-inventory-ready',ev=>{inventory=ev.detail;repaint()});
-  const observer=new MutationObserver(()=>{if(!$('#officeAuthLogin').hidden){generation++;ready=false;state='Войдите через Google';data=[];orders=inventory=financial=null;d.close();draw()}else if(!$('#officeAuthLogout').hidden&&!ready)load()});
+  const observer=new MutationObserver(()=>{if(!$('#officeAuthLogin').hidden){generation++;ready=false;state='Войдите через Google';data=[];orders=inventory=financial=null;marketingView=null;marketingLoadedAt=0;d.close();draw()}else if(!$('#officeAuthLogout').hidden&&!ready)load()});
   observer.observe(auth,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
   draw();if($('#officeAuthLogin').hidden)load();else{state='Войдите через Google';draw()}
  };
@@ -164,6 +164,41 @@ function staff(){
  }).join('');
  return pair(box('Распределение прямых заказов',list||empty('В карточке заказа укажите исполнителя и ставку.')),box('Команда',buttons(link('agents','Сотрудники и ИИ-агенты',true),link('cehTasks'),link('departments'),link('workflow'),link('connections'))))
 }
+
+// Advertising sources remain separate from the manual order journal and from P&L.
+let marketingMonth=today().slice(0,7),marketingLoading=false,marketingView=null,marketingLoadedAt=0,marketingError='';
+const marketingCount=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('ru-RU'):'—';
+const marketingRate=(a,b)=>Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&b>0?(a/b*100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' %':'—';
+const marketingUnit=(a,b)=>Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&b>0?rub(Math.round(a/b)):'—';
+const marketingState=s=>({CAMPAIGN_STATE_RUNNING:'Активна',CAMPAIGN_STATE_ACTIVE:'Активна',CAMPAIGN_STATE_INACTIVE:'Остановлена',CAMPAIGN_STATE_FINISHED:'Завершена',CAMPAIGN_STATE_ARCHIVED:'В архиве',CAMPAIGN_STATE_PLANNED:'Запланирована',CAMPAIGN_STATE_DRAFT:'Черновик'})[s]||s||'Статус неизвестен';
+function marketRows(source,key){
+ const t=source?.totals||{},conv=key==='direct'?t.conversions:t.orders;
+ const cost=t.expenseKopecks;
+ const fields=[['Показы',marketingCount(t.impressions)],['Клики',marketingCount(t.clicks)],['CTR',marketingRate(t.clicks,t.impressions)],[key==='direct'?'Конверсии по целям':'Рекламные заказы',marketingCount(conv)],['Конверсия из клика',marketingRate(conv,t.clicks)],['Средняя цена клика',marketingUnit(cost,t.clicks)],[key==='direct'?'Цена конверсии':'Цена рекламного заказа',marketingUnit(cost,conv)]];
+ if(key!=='direct')fields.push(['Сумма рекламных заказов',rub(t.orderValueKopecks)],['ДРР по статистике',marketingRate(cost,t.orderValueKopecks)]);
+ return fields.map(([label,val])=>line(label,'<strong>'+e(val)+'</strong>')).join('');
+}
+function marketingSource(name,key,source){
+ const unavailable=!source||source.status==='unavailable';
+ const subtitle=key==='direct'?'Снимок кабинета · отдельный API Директа пока не подключён':key==='wb'?'WB Promotion API · история списаний и статистика кампаний':'Ozon Performance API · расход по moneySpent, статистика оплаты за клик';
+ let label=key==='wb'?'Списания за рекламу':key==='ozon'?'Расход в Performance API':'Расход в Директе';
+ const campaigns=(source?.campaigns||[]).map(c=>line(c.name||('Кампания '+c.id),'<strong>'+rub(c.expenseKopecks??c.historyExpenseKopecks)+'</strong>',[marketingState(c.state),'№ '+c.id,marketingCount(c.impressions)+' показов',marketingCount(c.clicks)+' кликов',(key==='direct'?marketingCount(c.conversions)+' конверсий':marketingCount(c.orders)+' заказов')].join(' · '))).join('');
+ const scope=key==='direct'?(source?.observedAt?'Сверено '+new Date(source.observedAt).toLocaleString('ru-RU',{timeZone:'Europe/Samara'})+' · '+source.dateFrom+' — '+source.dateTo:'Нет сохранённого снимка на выбранный период'):key==='wb'&&source?.statsCoverage?'Статистика: '+source.statsCoverage.requested+' из '+source.statsCoverage.eligible+' подходящих кампаний; строк по '+(source.statsCoverage.reported??'Н/Д')+' кампаниям.':'';
+ return box(name,'<p>'+e(subtitle)+'</p>'+line(label,'<strong>'+rub(source?.expenseKopecks)+'</strong>',key==='ozon'?'Не вычитать повторно из финансовых начислений':key==='wb'?'Списания отдельно от показателей атрибуции':'Сумма из таблицы Директа; конверсия не равна продаже')+(source?.campaignCount!==undefined&&source.campaignCount!==null?line('Кампании всего',marketingCount(source.campaignCount)):'')+(source?.active!==undefined&&source.active!==null?line('Активно',marketingCount(source.active)):'')+(source?.paused!==undefined&&source.paused!==null?line('На паузе',marketingCount(source.paused)):'')+marketRows(source,key)+(scope?'<p>'+e(scope)+'</p>':'')+(unavailable?'<p class="warn">Источник пока недоступен: '+e(source?.reason||'данные не загружены')+'. Отсутствие данных не равно нулю.</p>':source?.status==='partial'?'<p class="warn">Получена неполная статистика. Неизвестные показатели не заменяются нулями.</p>':'')+(campaigns?'<details><summary>Кампании и показатели</summary>'+campaigns+'</details>':'')+buttons(ext(key==='direct'?'https://direct.yandex.ru/':key==='wb'?'https://cmp.wildberries.ru/':'https://seller.ozon.ru/app/promotion-info','В рекламный кабинет')));
+}
+function marketingLiveContent(){
+ const v=marketingView?.month===marketingMonth?marketingView:null;
+ return '<div class="spread"><h2>Реальное продвижение · '+e(marketingMonth)+'</h2>'+buttons(btn(marketingLoading?'Загружаем…':'Обновить статистику','marketing-refresh',true))+'</div><label>Месяц <input id="cehMarketingMonth" type="month" max="'+e(today().slice(0,7))+'" value="'+e(marketingMonth)+'"></label><p>'+(v?e(v.dateFrom+' — '+v.dateTo+(v.closed?' · закрытый месяц':' · текущий месяц, показатели могут меняться')+' · проверка '+new Date(v.checkedAt).toLocaleString('ru-RU',{timeZone:'Europe/Samara'})):marketingLoading?'Получаем данные непосредственно из источников…':e(marketingError||'Данные загружаются при открытии раздела.'))+'</p>'+ (marketingError?'<p class="warn">'+e(marketingError)+'</p>':'')+'<div class="grid two">'+marketingSource('Wildberries','wb',v?.wb)+marketingSource('Ozon','ozon',v?.ozon)+marketingSource('Яндекс.Директ','direct',v?.direct)+box('Как читать результат','<p>Расходы и рекламные заказы по данным площадок. Заказы WB/Ozon не являются выкупами, цели Директа не являются оплаченными продажами. ДРР рассчитывается только по сопоставимой статистике, расходы не суммируются повторно.</p>'+buttons(link('finance','Финансовая сверка'),link('analytics','Аналитика магазина'),link('contentFactory','Контент-завод')) )+'</div>';
+}
+function updateMarketingView(){const root=$('#cehMarketingLive');if(root){root.innerHTML=marketingLiveContent();const input=$('#cehMarketingMonth');if(input)input.onchange=()=>{if(input.value&&input.value!==marketingMonth){marketingMonth=input.value;marketingLoadedAt=0;marketingError='';updateMarketingView();void loadMarketing()}}}}
+async function loadMarketing(force=false){
+ if(route()!=='cehAds'||(!ready&&$('#officeAuthLogout')?.hidden!==false)||marketingLoading||(!force&&marketingLoadedAt&&Date.now()-marketingLoadedAt<300000))return;
+ const month=marketingMonth;marketingLoading=true;marketingError='';updateMarketingView();
+ try{const r=await fetch('/api/marketing/summary?month='+encodeURIComponent(month),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(40000)});const data=await r.json();if(!r.ok||data.code!=='marketing_summary'||data.month!==month||data.readOnly!==true)throw Error(data.code||'source_unavailable');if(month===marketingMonth){marketingView=data;marketingLoadedAt=Date.now()}}
+ catch(err){if(month===marketingMonth){marketingError='Не удалось обновить данные источников. '+(err.message==='owner_access_unavailable'?'База офиса временно недоступна.':'Повторите позже.');marketingLoadedAt=Date.now()}}
+ finally{marketingLoading=false;if(route()==='cehAds'){updateMarketingView();if(month!==marketingMonth)void loadMarketing()}}
+}
+
 function marketing(){
  const ads=data.filter(x=>x.kind==='ad'),ord=register();
  const channels=new Set([...ord,...ads].map(x=>x.channel));
@@ -171,7 +206,7 @@ function marketing(){
   const spent=sum(ads.filter(x=>x.channel===c),x=>x.unit),leads=ord.filter(x=>x.channel===c),wins=leads.filter(x=>x.stage==='Отгружен').length;
   return line(c||'Канал не указан',rub(spent),'Заявок за всё время '+leads.length+' · отгружено '+wins+' · стоимость отгрузки '+(wins?rub(Math.round(spent/wins)):'не рассчитана'))
  }).join('');
- return pair(box('Прямые каналы',buttons(btn('Учесть рекламу','new:ad',true),link('cehSales'))+(rows||empty('Добавьте расходы и укажите канал в заявке.'))+ads.map(a=>line(a.product,btn(rub(a.unit),'edit:'+a.id),a.channel+' · '+nice(a.created))).join('')),box('Продвижение',buttons(link('contentFactory','Контент-завод',true),link('studio'),link('analytics','Аналитика и ставки'),ext(old+'#vk','ВК-агент'),ext('https://autosklad63-instagram.cpsautoru.workers.dev/panel','Instagram'))))
+ return '<section class="panel2" id="cehMarketingLive">'+marketingLiveContent()+'</section>'+pair(box('Прямые каналы · ручной журнал',buttons(btn('Учесть рекламу','new:ad',true),link('cehSales'))+(rows||empty('Добавьте расходы и укажите канал в заявке.'))+ads.map(a=>line(a.product,btn(rub(a.unit),'edit:'+a.id),a.channel+' · '+nice(a.created))).join('')),box('Продвижение',buttons(link('contentFactory','Контент-завод',true),link('studio'),link('analytics','Аналитика и ставки'),ext(old+'#vk','ВК-агент'),ext('https://autosklad63-instagram.cpsautoru.workers.dev/panel','Instagram'))))
 }
 function renderCustom(r){
  const views={cehMap:map,cehSales:sales,cehDirect:sales,cehPeople:customers,cehStaff:staff,cehAds:marketing,
@@ -193,6 +228,7 @@ function draw(){
   else a.removeAttribute('aria-current')
  }
  document.title=(pages[r]||links[r]||'Обзор')+' · ЦЕХ AI 2.0';
+ if(r==='cehAds'){updateMarketingView();void loadMarketing()}
  const q=$('#cxSearch'),s=$('#cxStep');if(q&&s){q.oninput=s.onchange=()=>{search=q.value;filter=s.value;$('#cxList').innerHTML=orderList()}}
 }
 const field=(name,title,value='',type='text',extra='')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" value="'+e(value)+'" maxlength="180" '+extra+'></label>';
@@ -241,6 +277,7 @@ function handle(ev){
  if(cmd==='close')d.close();
  if(cmd==='reload'){d.close();load()}
  if(cmd==='geo')geo();
+ if(cmd==='marketing-refresh')void loadMarketing(true);
  if(cmd==='morning')morning();
  if(cmd==='ask'){d.close();location.hash='orchestrator'}
  if(cmd==='chart'){chartDays=Number(id);repaint()}
