@@ -1,6 +1,7 @@
 import {crmIdentity} from './crm-auth.mjs';
-import {normalizeEmail,readBoundedJson,reply,localSave} from './crm-core.mjs';
+import {normalizeEmail,readBoundedJson,reply,localSave,crmLocal} from './crm-core.mjs';
 export async function onRequest({request:r,env}){
+ if(!crmLocal(env,r))return reply(503,{code:'crm_ru_required'});
  if(!['GET','POST'].includes(r.method))return reply(405,{code:'method'});
  if(r.method==='POST'&&!localSave(r))return reply(403,{code:'origin'});
  const auth=await crmIdentity(r,env);if(auth.role!=='owner')return reply(auth.status||403,{code:'owner_only'});

@@ -1,4 +1,4 @@
-import {SOURCES,readBoundedText,normalizeIncoming,receiptId,reply} from '../../crm-core.mjs';
+import {SOURCES,readBoundedText,normalizeIncoming,receiptId,reply,crmLocal} from '../../crm-core.mjs';
 const ENV_KEYS={autosklad63:'CEH_AUTOSKLAD_WEBHOOK_SECRET',vesta63:'CEH_VESTA_WEBHOOK_SECRET'};
 async function equal(a,b){
  if(typeof b!=='string'||b.length<32||b.length>160||typeof a!=='string'||a.length!==b.length)return false;
@@ -6,6 +6,7 @@ async function equal(a,b){
  let diff=0;const xx=new Uint8Array(x),yy=new Uint8Array(y);for(let i=0;i<xx.length;i++)diff|=xx[i]^yy[i];return diff===0
 }
 export async function onRequest({request:r,env,params}){
+ if(!crmLocal(env,r))return reply(503,{code:'crm_ru_required'});
  if(r.method!=='POST')return reply(405,{code:'method'});
  const source=params?.source;
  if(!Object.hasOwn(SOURCES,source)||!await equal(params?.key,env[ENV_KEYS[source]]))return reply(404,{code:'not_found'});

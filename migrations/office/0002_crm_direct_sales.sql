@@ -1,4 +1,4 @@
--- Apply to OZON_FINANCE_DB (private office DB), not the finance sync test DB.
+-- Russian local SQLite CRM only. Do not apply to any Cloudflare D1 binding for personal data.
 -- Purely additive. No existing financial tables or order source mirrors are changed.
 CREATE TABLE IF NOT EXISTS ceh_private_register_v2(id TEXT PRIMARY KEY,rev INTEGER NOT NULL,payload TEXT NOT NULL,updated TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_ceh_register_kind_id ON ceh_private_register_v2(json_extract(payload,'$.kind'),id);

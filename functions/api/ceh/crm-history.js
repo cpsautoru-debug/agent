@@ -1,6 +1,7 @@
 import {crmIdentity} from './crm-auth.mjs';
-import {reply} from './crm-core.mjs';
+import {reply,crmLocal} from './crm-core.mjs';
 export async function onRequestGet({request,env}){
+ if(!crmLocal(env,request))return reply(503,{code:'crm_ru_required'});
  const auth=await crmIdentity(request,env);if(!auth.role)return reply(auth.status,{code:'access'});
  const id=new URL(request.url).searchParams.get('id');
  if(!/^[a-f0-9-]{36}$/.test(id||''))return reply(400,{code:'invalid'});

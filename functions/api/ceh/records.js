@@ -1,7 +1,7 @@
 // The owner must be authenticated by the existing office, even for a read.
 // This independent register never writes to orders, stock, payroll or finance tables.
 import {onRequestGet as owner} from '../auth/me.js';
-import {validateCrmFields, readBoundedJson} from './crm-core.mjs';
+import {validateCrmFields, readBoundedJson, crmLocal} from './crm-core.mjs';
 import {crmIdentity} from './crm-auth.mjs';
 const headers={'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff'};
 const reply=(status,body)=>Response.json(body,{status,headers});
@@ -24,6 +24,8 @@ export function valid(v){
 }
 export function createRecordsHandler({crmOnly=false}={}){return async function onRequest(ctx){
  const {request:r,env}=ctx;
+ const local=crmLocal(env,r);
+ if(crmOnly&&!local)return fail(503,'crm_ru_required');
  if(!['GET','POST'].includes(r.method))return fail(405,'method');
  if(r.method==='POST'&&(r.headers.get('Origin')!==new URL(r.url).origin||r.headers.get('X-Ceh-Action')!=='save'||!/^application\/json(?:;|$)/i.test(r.headers.get('Content-Type')||'')))return fail(403,'origin');
  const auth=crmOnly?await crmIdentity(r,env):await owner(ctx);
@@ -35,13 +37,14 @@ export function createRecordsHandler({crmOnly=false}={}){return async function o
    if(!exists)return reply(200,{items:[]});
    const after=new URL(r.url).searchParams.get('after')||'';
    if(after&&!/^[a-f0-9-]{36}$/.test(after))return fail(400,'cursor');
-   const query=crmOnly?"SELECT id,rev,payload FROM ceh_private_register_v2 WHERE json_extract(payload,'$.kind')='order' AND id > ? ORDER BY id LIMIT 201":'SELECT id,rev,payload FROM ceh_private_register_v2 WHERE id > ? ORDER BY id LIMIT 201';
+   const query=crmOnly?"SELECT id,rev,payload FROM ceh_private_register_v2 WHERE json_extract(payload,'$.kind')='order' AND id > ? ORDER BY id LIMIT 201":local?'SELECT id,rev,payload FROM ceh_private_register_v2 WHERE id > ? ORDER BY id LIMIT 201':"SELECT id,rev,payload FROM ceh_private_register_v2 WHERE json_extract(payload,'$.kind')!='order' AND id > ? ORDER BY id LIMIT 201";
    const {results}=await db.prepare(query).bind(after).all();
    return reply(200,{items:results.slice(0,200).map(x=>({...JSON.parse(x.payload),rev:x.rev,id:x.id})),after:results.length>200?results[199].id:null});
   }
   let data;
   try{data=await readBoundedJson(r,18000)}catch(err){return fail(err.message==='size'?413:400,'invalid')}
   if(!valid(data)||crmOnly&&data.kind!=='order')return fail(400,'invalid');
+  if(!local&&data.kind==='order')return fail(503,'crm_ru_required');
   const {id,rev,...payload}=data;
   if(!rev)await db.prepare('CREATE TABLE IF NOT EXISTS ceh_private_register_v2 (id TEXT PRIMARY KEY,rev INTEGER NOT NULL,payload TEXT NOT NULL,updated TEXT NOT NULL)').run();
   // Existing webhook evidence cannot be changed or erased by editing a CRM card.

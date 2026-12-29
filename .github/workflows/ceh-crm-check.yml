@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'functions/api/ceh/**'
+      - 'apps/ceh-crm-ru/**'
+      - 'tests/ceh/crm-ru-adapter.test.mjs'
       - 'functions/api/auth/**'
       - 'web/office/crm-manager.*'
       - 'migrations/office/0002_crm_direct_sales.sql'
@@ -19,4 +21,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --check web/office/crm-manager.mjs
-      - run: node --test tests/ceh/records.test.mjs tests/ceh/crm-direct-sales.test.mjs
+      - run: node --test tests/ceh/records.test.mjs tests/ceh/crm-direct-sales.test.mjs tests/ceh/crm-ru-adapter.test.mjs

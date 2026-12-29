@@ -15,8 +15,8 @@ const origin='https://autosklad63-office-staging.pages.dev';
 const db=new DatabaseSync(':memory:');
 db.exec("CREATE TABLE office_authorized_users(google_sub text,email text,role text);INSERT INTO office_authorized_users VALUES('owner-id','owner@example.invalid','owner')");
 const migration=readFileSync(new URL('../../migrations/office/0002_crm_direct_sales.sql',import.meta.url),'utf8');db.exec(migration);db.exec(migration);
-const env={OFFICE_SESSION_SECRET:'fixtures-only-'+crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'owner@example.invalid',
-CEH_AUTOSKLAD_WEBHOOK_SECRET:'a'.repeat(64),CEH_VESTA_WEBHOOK_SECRET:'b'.repeat(64),CEH_VESTA_HOSTS:'vesta.example.invalid',OZON_FINANCE_DB:{prepare(sql){
+const env={CEH_PERSONAL_DATA_LOCATION:'RU_LOCAL',CEH_CRM_RUNTIME:'ru-local',CEH_WORKSPACE_ORIGIN:origin,OFFICE_SESSION_SECRET:'fixtures-only-'+crypto.randomUUID(),OFFICE_ALLOWED_EMAIL:'owner@example.invalid',
+CEH_AUTOSKLAD_WEBHOOK_SECRET:'a'.repeat(64),CEH_VESTA_WEBHOOK_SECRET:'b'.repeat(64),CEH_VESTA_HOSTS:'vesta.example.invalid',OZON_FINANCE_DB:{cehLocalSqlite:true,prepare(sql){
  const q=db.prepare(sql);let p=[];return {bind(...a){p=a;return this},first:async()=>q.get(...p),run:async()=>({meta:q.run(...p)}),all:async()=>({results:q.all(...p)})}
 }}};
 const session=async sub=>(await createSession(sub,env.OFFICE_SESSION_SECRET)).split(';')[0];
@@ -31,6 +31,7 @@ test('Tilda/website normalization preserves only allowed fields, does not infer 
  assert.equal(normalizeIncoming('autosklad63',{...testLead,productUrl:'https://evil.invalid/foo'},{hosts:['autosklad63.ru']}).productUrl,'');
  assert.throws(()=>normalizeIncoming('autosklad63',{...testLead,phone:'invalid'},{hosts:['autosklad63.ru']}));
  assert.ok(!validateCrmFields({productUrl:'javascript:alert(1)'}));
+ const t=normalizeIncoming('vesta63',{tranid:'fixture',Name:'Test',Phone:'+79000000001',Comments:'first\nsecond',Url:'https://vesta.example.invalid/form'},{hosts:['vesta.example.invalid']});assert.equal(t.note,'first second');assert.equal(t.sourcePageUrl,'https://vesta.example.invalid/form');
  assert.notEqual(await receiptId('autosklad63','same'),await receiptId('vesta63','same'));
 });
 test('webhooks authenticated, duplicate retries preserve reviewed order, source immutable',async()=>{
@@ -83,4 +84,14 @@ test('approved Google manager gets isolated CRM cookie and redirect, not owner s
  const response=await callback({env:e,request:req});assert.equal(response.status,303);assert.equal(response.headers.get('Location'),origin+'/crm-manager.html');
  const cookies=response.headers.getSetCookie();assert.ok(cookies.some(c=>c.startsWith('__Host-ceh_crm_session=')));assert.ok(cookies.some(c=>c.startsWith('__Host-office_session=; Max-Age=0')));
  const crmCookie=cookies.find(c=>c.startsWith('__Host-ceh_crm_session=')).split(';')[0];assert.equal((await crmIdentity(request('/api/ceh/crm',crmCookie),e)).role,'manager');assert.equal(await verifySession(request('/api/auth/me',crmCookie),e.OFFICE_SESSION_SECRET),null);
+});
+
+test('Cloudflare runtime fails closed for personal records even if a secret exists',async()=>{
+ const cloud={...env,CEH_PERSONAL_DATA_LOCATION:'',CEH_CRM_RUNTIME:''};const req=request('/api/ceh/crm',ownerCookie);
+ assert.equal((await crm({env:cloud,request:req})).status,503);
+ assert.equal((await webhook({env:cloud,params:{source:'autosklad63',key:env.CEH_AUTOSKLAD_WEBHOOK_SECRET},request:request('/api/ceh/crm-webhook','',testLead)})).status,503);
+ const orders=(await(await records({env:cloud,request:request('/api/ceh/records',ownerCookie)})).json()).items;
+ assert.ok(orders.every(x=>x.kind!=='order'));
+ const existing=(await(await invoke(crm,'/api/ceh/crm',ownerCookie)).json()).items[0];
+ assert.equal((await records({env:cloud,request:request('/api/ceh/records',ownerCookie,existing)})).status,503);
 });

@@ -60,16 +60,23 @@ export function normalizeIncoming(source,body,{hosts=[],referer='',now=new Date(
  const externalId=pick('externalId','tranid','orderId','leadId');
  const customer=pick('customer','Name','name','Имя')||'Имя не указано';
  const phone=normalizedPhone(pick('phone','Phone','tel','Телефон'));
- const product=pick('product','Product','Товар','productName')||'Заявка с сайта · уточнить товар';
- const contactHandle=pick('contactHandle','Email','email','telegram');
+ const product=pick('product','Product','Товар','productName','product_name')||'Заявка с сайта · уточнить товар';
+ const contactHandle=pick('contactHandle','Email','email','telegram','Telegram');
  const rawMethod=pick('contactMethod','ContactMethod','Связь');
  const methodMap={phone:'Телефон',telegram:'Telegram',whatsapp:'WhatsApp',vk:'VK',sms:'SMS',email:'Email'};
- const contactMethod=METHODS.includes(rawMethod)&&rawMethod?rawMethod:methodMap[rawMethod.toLowerCase()]||(phone?'Телефон':contactHandle.includes('@')?'Email':'Не указан');
+ const contactMethod=METHODS.includes(rawMethod)&&rawMethod?rawMethod:methodMap[rawMethod.toLowerCase()]||(phone?'Телефон':pick('telegram','Telegram')?'Telegram':contactHandle.includes('@')?'Email':'Не указан');
  const productUrl=urlForSite(pick('productUrl','product_url','ProductUrl'),hosts);
- const sourcePageUrl=urlForSite(pick('sourcePageUrl','pageUrl','page_url','url')||referer,hosts);
- const comment=pick('note','Comment','comment','Комментарий');
- if(!plain(externalId,160)||!externalId||phone===null||(!phone&&!contactHandle)||!plain(customer,180)||!plain(product,180)||!plain(contactHandle,180)||!plain(comment,1200))throw Error('invalid');
+ const sourcePageUrl=urlForSite(pick('sourcePageUrl','pageUrl','page_url','url','Url')||referer,hosts);
+ const comment=pick('note','Comment','Comments','comment','Комментарий').replace(/[\r\n\t]+/g,' ');
+ if(!plain(externalId,160)||!externalId||phone===null||(!phone&&!contactHandle)||!plain(customer,180)||!plain(product,180)||!plain(contactHandle,180)||!plain(comment,24000))throw Error('invalid');
  // Incoming lead is not a paid sale. No amounts inferred from untrusted browser fields.
  return {kind:'order',customer,phone,contactMethod,contactHandle,product,productUrl,sourcePageUrl,source,externalId,channel:SOURCES[source],
- deadline:'',person:'',note:comment,stage:'Заявка',count:1,unit:0,paid:0,rate:0,priceKnown:false,created:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(now)}
+ deadline:'',person:'',note:comment.length>1200?comment.slice(0,1180)+'… [уточнить]':comment,stage:'Заявка',count:1,unit:0,paid:0,rate:0,priceKnown:false,created:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Samara'}).format(now)}
+}
+
+export function crmLocal(env,request){
+ // Production PII access is restricted to the explicitly confirmed RU-local runtime.
+ // D1 bindings do not expose this private adapter marker. No cloud fallback.
+ if(env?.CEH_PERSONAL_DATA_LOCATION!=='RU_LOCAL'||env.CEH_CRM_RUNTIME!=='ru-local'||env.OZON_FINANCE_DB?.cehLocalSqlite!==true)return false;
+ try{const origin=new URL(env.CEH_WORKSPACE_ORIGIN);return origin.protocol==='https:'&&origin.origin===env.CEH_WORKSPACE_ORIGIN&&origin.origin===new URL(request.url).origin}catch{return false}
 }

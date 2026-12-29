@@ -2,6 +2,7 @@
 import { createSession,createCrmSession,clearSession } from "../session.js";
 import {safeOfficeReturn} from "./return.js";
 import {bindApprovedCrmManager} from "../../ceh/crm-auth.mjs";
+import {crmLocal} from "../../ceh/crm-core.mjs";
 
 const ORIGIN = "https://autosklad63-office-staging.pages.dev";
 
@@ -194,7 +195,7 @@ export function createGoogleCallbackHandler({
       claims.email.toLowerCase() !==
       env.OFFICE_ALLOWED_EMAIL.toLowerCase()
     ) {
-      if(env.OZON_FINANCE_DB&&env.OFFICE_SESSION_SECRET&&await bindApprovedCrmManager(env.OZON_FINANCE_DB,claims)){
+      if(crmLocal(env,request)&&env.OFFICE_SESSION_SECRET&&await bindApprovedCrmManager(env.OZON_FINANCE_DB,claims)){
         const sessionCookie=await createCrmSession(claims.sub,env.OFFICE_SESSION_SECRET);
         const headers=responseHeaders(sessionCookie);
         headers.append("Set-Cookie",clearSession());
