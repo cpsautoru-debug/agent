@@ -36,5 +36,5 @@ if(typeof document!=='undefined'){
 
 // Keep the previous office functional if an asset is unavailable.
 if(typeof window!=='undefined'&&typeof document!=='undefined'&&document.getElementById('officeHome')&&document.body?.prepend){
- import('./ceh-v2.mjs?v=20261229-sad-partial').catch(()=>console.warn('ЦЕХ AI · доступен базовый офис'));
+ import('./ceh-v2.mjs?v=20261229-marketing').catch(()=>console.warn('ЦЕХ AI · доступен базовый офис'));
 }

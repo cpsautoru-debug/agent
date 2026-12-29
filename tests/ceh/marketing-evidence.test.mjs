@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {parseWbCampaigns,aggregateWbStats} from '../../functions/api/marketing/summary.js';
+const p={month:'2026-12',dateFrom:'2026-12-01',dateTo:'2026-12-29'};
+const c=parseWbCampaigns({adverts:[{status:11,advert_list:[{advertId:123,changeTime:'2026-12-28'}]},{status:7,advert_list:[{advertId:456,changeTime:'2026-11-15'}]}]},p);
+assert.equal(c.paused,1);assert.deepEqual(c.eligible.map(x=>x.id),[123]);
+const r={advertId:123,nmId:100,date:'2026-12-12',placement:'search',conversionType:'direct',currency:'RUB',views:100,clicks:10,orders:2,sum:50.4,sumPrice:900};
+const d=aggregateWbStats({rows:[r]},[123],p);
+assert.equal(d.totals.expenseKopecks,5040);assert.equal(d.totals.orderValueKopecks,90000);assert.equal(d.totals.orders,2);
+assert.equal(aggregateWbStats({rows:[r,r]},[123],p),null);
+assert.equal(aggregateWbStats({rows:[{...r,date:'2026-11-30'}]},[123],p),null);
+assert.equal(aggregateWbStats({rows:[{...r,clicks:null}]},[123],p),null);
+assert.equal(aggregateWbStats({rows:[]},[123],p),null);
+console.log('marketing evidence PASS');
