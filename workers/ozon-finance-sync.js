@@ -1609,7 +1609,8 @@ try {
       return { status: "failed", errorCode: "invalid_scheduled_time" };
     }
     return syncOzonFinance(this.env, {
-      dates: getOzonDateWindow(new Date(scheduledTime))
+      dates: getOzonDateWindow(new Date(scheduledTime)),
+      scheduledBudget: true
     });
   }
 
