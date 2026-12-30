@@ -1,3 +1,4 @@
+import {ozonLivePrices} from '../../../web/office/marketplace-live-prices.mjs';
 import {verifySession} from '../auth/session.js';
 import {validateOzonSellerProductInfo} from '../../../web/office/finance-ozon-sku-lookup-core.mjs';
 import {ownerProductCostFromOfficialTitle} from '../../../web/office/owner-unit-costs.mjs';
@@ -12,8 +13,8 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
  return async function({request,env}){
   if(request.method!=='GET')return respond(405,{code:'method_not_allowed'});
   const params=new URL(request.url).searchParams;
-  const month=params.get('month'),all=params.get('all')==='1';
-  if((month!==null&&!/^202[6-9]-(0[1-9]|1[0-2])$/.test(month))||[...params.keys()].some(k=>!['month','all'].includes(k))||params.getAll('month').length>1||params.getAll('all').length>1||(params.has('all')&&(!all||month===null)))return respond(400,{code:'invalid_scope'});
+  const month=params.get('month'),all=params.get('all')==='1',includePrice=params.get('include')==='price';
+  if((month!==null&&!/^202[6-9]-(0[1-9]|1[0-2])$/.test(month))||[...params.keys()].some(k=>!['month','all','include'].includes(k))||params.getAll('month').length>1||params.getAll('all').length>1||(params.has('all')&&(!all||month===null))||params.getAll('include').length>1||(params.has('include')&&(!includePrice||!all)))return respond(400,{code:'invalid_scope'});
   if(!env?.OZON_FINANCE_DB||!env.OFFICE_SESSION_SECRET||
      !env.OFFICE_ALLOWED_EMAIL||!env.OZON_FINANCE_SYNC)return respond(503,{code:'configuration_unavailable'});
   try{
@@ -52,7 +53,7 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
    let data;try{data=await upstream.json();}catch{return respond(503,{code:'seller_api_invalid_json'});}
    const normalized=validateOzonSellerProductInfo(data,skus);
    const rowMap=new Map(missingRows.map(x=>[String(x.sku),x]));
-   const items=normalized.items.map(x=>{
+   let items=normalized.items.map(x=>{
     const sourceRow=rowMap.get(x.sku);
     // The owner-approved model cost is a review candidate, never certified SKU COGS.
     const reference=ownerProductCostFromOfficialTitle(x.name);
@@ -64,7 +65,19 @@ export function createOzonAccrualSkuLookup({fetchUpstream=fetch,now=Date.now}={}
      priceStatus:'candidate_not_applied',
      historicalCostVerified:false};
    });
-   return respond(200,{code:'ozon_accrual_sku_cards',readOnly:true,changedRecords:0,
+   let livePriceStatus='not_requested';
+   if(includePrice){
+    const ids=[...new Set(items.filter(x=>!x.archived&&Number.isSafeInteger(x.productId)&&x.productId>0).map(x=>x.productId))];
+    if(!ids.length)livePriceStatus='no_exact_product_ids';
+    else try{
+      const res=await fetchUpstream('https://api-seller.ozon.ru/v5/product/info/prices',{
+       method:'POST',headers:{'Client-Id':env.OZON_CLIENT_ID,'Api-Key':env.OZON_API_KEY,'Content-Type':'application/json'},
+       body:JSON.stringify({filter:{product_id:ids,visibility:'ALL'},cursor:'',limit:100}),signal:AbortSignal.timeout(10000)});
+      if(!res.ok)livePriceStatus=res.status===429?'rate_limited':res.status===401||res.status===403?'scope_rejected':'upstream_unavailable';
+      else{const prices=ozonLivePrices(items,await res.json());items=items.map(x=>({...x,...prices.get(x.productId)}));livePriceStatus=prices.size?'received':'no_verified_prices';}
+    }catch{livePriceStatus='upstream_unavailable';}
+   }
+   return respond(200,{code:'ozon_accrual_sku_cards',readOnly:true,changedRecords:0,livePriceStatus,
     source:'OZON_SELLER_API_CURRENT',missingCount:missingRows.length,profitVersion:profit.version,
     foundCount:items.length,items,notFound:normalized.notFound,asOfMs:now(),
     profitVerified:false,

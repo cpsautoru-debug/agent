@@ -1,4 +1,4 @@
-import {buildMarketplaceCenter,renderMarketplaceCenter,marketCardEvidence} from './marketplace-center.mjs?v=20261230-center-evidence';
+import {buildMarketplaceCenter,renderMarketplaceCenter,marketCardEvidence} from './marketplace-center.mjs?v=20261230-center-prices';
 import {financialAnalysis} from './ceh-finance-analysis.mjs?v=20261229-finance';
 import {mountSocialMarketing,clearSocialMarketingCache} from './social-marketing.mjs?v=20261229-social';
 import {channelEvidence} from './ceh-live-metrics.mjs?v=20261229-sad-partial';
@@ -214,7 +214,7 @@ function marketplaceContent(){
  const model=buildMarketplaceCenter({marketing:v,finance:evidence,cards:marketplaceCards,inventory});
  const opt=(val,title,chosen)=>'<option value="'+e(val)+'"'+(val===chosen?' selected':'')+'>'+e(title)+'</option>';
  return '<section class="panel2"><h2>Центр управления Ozon и Wildberries</h2><p>8 навыков · 4 направления · только чтение. Расчёты выполняются на уже полученных данных без новых фоновых задач. Рекомендации не меняют цены, рекламу, карточки или склад.</p>'+
- '<div class="buttons"><label>Реклама <input type="month" id="cehCenterMonth" max="'+e(today().slice(0,7))+'" value="'+e(marketingMonth)+'"></label>'+btn(marketingLoading?'Загрузка…':'Обновить рекламу','marketing-refresh',true)+btn(marketplaceCardsBusy?'Загрузка карточек…':'Обновить карточки SEO','marketplace-cards',true)+link('finance','Период финансов и сверка')+link('warehouse','Остатки')+'</div>'+
+ '<div class="buttons"><label>Реклама <input type="month" id="cehCenterMonth" max="'+e(today().slice(0,7))+'" value="'+e(marketingMonth)+'"></label>'+btn(marketingLoading?'Загрузка…':'Обновить рекламу','marketing-refresh',true)+btn(marketplaceCardsBusy?'Загрузка карточек…':'Обновить карточки и цены','marketplace-cards',true)+link('finance','Период финансов и сверка')+link('warehouse','Остатки')+'</div>'+
  '<p>Период рекламы: '+e(model.marketingPeriod||'ожидаем источник')+' · финансы: '+e(financial?.pnl?.month||'ожидаем источник')+'. Периоды не смешиваются.</p>'+
  (marketingError?'<p class="warn">'+e(marketingError)+'</p>':'')+(marketplaceCardsNote?'<p>'+e(marketplaceCardsNote)+'</p>':'')+
  (model.inventory?'<p>МойСклад: '+e(model.inventory.low)+' строк материалов ниже 40 м'+(model.inventory.complete?'':' · выборка неполная')+'. Это не остаток готовых товаров по складам маркетплейсов.</p>':'<p>Остатки материалов пока не подтверждены.</p>')+
@@ -232,12 +232,12 @@ async function loadMarketplaceCards(){
  if(marketplaceCardsAt&&Date.now()-marketplaceCardsAt<1800000){marketplaceCardsNote='Карточки проверялись менее 30 минут назад; повторный запрос не нужен.';updateMarketplaceView();return}
  const seq=generation;const fm=financial?.pnl?.month;
  const month=/^20\d{2}-(0[1-9]|1[0-2])$/.test(fm||'')?fm:marketingMonth;
- marketplaceCardsBusy=true;marketplaceCardsNote='Проверяем текущие названия карточек, по одному ограниченному запросу на площадку…';updateMarketplaceView();
- const paths=[['ozon','/api/finance/ozon-accrual-sku-cards?month='+encodeURIComponent(month)+'&all=1'],['wb','/api/finance/wb-content-cards']];
+ marketplaceCardsBusy=true;marketplaceCardsNote='Проверяем карточки и цены через официальные API, без изменений магазина…';updateMarketplaceView();
+ const paths=[['ozon','/api/finance/ozon-accrual-sku-cards?month='+encodeURIComponent(month)+'&all=1&include=price'],['wb','/api/finance/wb-content-cards?include=price']];
  const next={},notes=[];
  try{for(const [market,path] of paths){
  if(seq!==generation||!marketplaceOwner())return;
- try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error();const d=marketCardEvidence(market,await r.json(),new Date().toISOString());if(!d.source)throw Error();next[market]=d;notes.push(market+': '+d.items.length+' карточек (выборка)');}catch{notes.push(market+': карточки недоступны; не считаем это пустым каталогом')}
+ try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(32000)});if(!r.ok)throw Error();const d=marketCardEvidence(market,await r.json(),new Date().toISOString());if(!d.source)throw Error();next[market]=d;notes.push(market+': '+d.items.length+' карточек; '+d.items.filter(x=>x.priceKopecks>0).length+' цен'+({price_scope_not_configured:' (нет подходящего действующего ключа цен)',scope_rejected:' (API цен отклонил доступ)',rate_limited:' (лимит API цен)',payment_required:' (API цен требует оплату; не подключено)',no_verified_prices:' (формат/валюта не подтверждены)',no_exact_product_ids:' (нет точных ID)',upstream_unavailable:' (API цен недоступен)'}[d.livePriceStatus]||''));}catch{notes.push(market+': карточки недоступны; не считаем это пустым каталогом')}
  }
  if(seq===generation&&marketplaceOwner()){marketplaceCards=next;marketplaceCardsAt=Date.now();marketplaceCardsNote=notes.join(' · ')}
  }finally{marketplaceCardsBusy=false;updateMarketplaceView()}

@@ -1,4 +1,4 @@
-import {marketFinanceEvidence} from './marketplace-center.mjs?v=20261230-center-evidence';
+import {marketFinanceEvidence} from './marketplace-center.mjs?v=20261230-center-prices';
 import {consolidateBusinessPnl,calculateMarketplaceManagementScenario} from './consolidated-pnl-core.mjs?v=20261125-accounted-scenario';
 import {summarizeOzonProvisionalProfit} from './ozon-provisional-profit.mjs';
 import {validateDashboardWbMonth} from './wb-month-settlement-ui.mjs';

@@ -1,3 +1,4 @@
+import {wbPriceToken,wbLivePrices} from '../../../web/office/marketplace-live-prices.mjs';
 import {verifySession} from '../auth/session.js';
 import {WB_ACCOUNT} from '../../../web/office/wb-unit-economics-core.mjs';
 import {
@@ -27,7 +28,8 @@ export function createWbContentCardLookupHandler({
   return async function({request,env}){
     if(request.method!=='GET')return json(405,{code:'method_not_allowed'});
     const url=new URL(request.url);
-    if(url.search||url.hash)return json(400,{code:'invalid_scope'});
+    const includePrice=url.search==='?include=price';
+    if((url.search&&!includePrice)||url.hash)return json(400,{code:'invalid_scope'});
     if(!env?.OFFICE_SESSION_SECRET||!env.OFFICE_ALLOWED_EMAIL||
       !env.OZON_FINANCE_DB||!env.WB_REPORT_SNAPSHOT_DB||
       env.WB_REPORT_ACCOUNT_ID!==WB_ACCOUNT)
@@ -99,8 +101,22 @@ export function createWbContentCardLookupHandler({
       const result=finalizeWbCardLookup({
         codes,found:[...found.values()],complete,pages
       });
+      let livePriceStatus='not_requested';
+      if(includePrice){
+        const priceToken=wbPriceToken(token,[env.WB_CONTENT_API_TOKEN,env.WB_API_TOKEN,env.WB_ADS_API_TOKEN,env.WB_ORDERS_API_TOKEN]);
+        const ids=[...new Set(result.items.map(x=>x.nmID).filter(x=>Number.isSafeInteger(x)&&x>0))];
+        if(!priceToken)livePriceStatus='price_scope_not_configured';
+        else if(!ids.length)livePriceStatus='no_exact_product_ids';
+        else try{
+          const p=await fetchUpstream('https://discounts-prices-api.wildberries.ru/api/v2/list/goods/filter',{
+            method:'POST',headers:{Authorization:priceToken,'Content-Type':'application/json',Accept:'application/json'},
+            body:JSON.stringify({nmList:ids}),signal:AbortSignal.timeout(10000)});
+          if(!p.ok)livePriceStatus=p.status===429?'rate_limited':p.status===401||p.status===403?'scope_rejected':p.status===402?'payment_required':'upstream_unavailable';
+          else{const prices=wbLivePrices(result.items,await p.json());result.items=result.items.map(x=>({...x,...prices.get(x.nmID)}));livePriceStatus=prices.size?'received':'no_verified_prices';}
+        }catch{livePriceStatus='upstream_unavailable';}
+      }
       return json(200,{
-        code:'wb_content_card_lookup',source:'wb_content_api_live',
+        code:'wb_content_card_lookup',livePriceStatus,source:'wb_content_api_live',
         ...result,
         duplicateCardCodes:[...duplicates],
         accountScope:'connected_wb_content_token_only',

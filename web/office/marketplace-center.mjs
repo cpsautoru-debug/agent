@@ -2,7 +2,7 @@
 import {adaptOzon,adaptWb} from './sales-analytics-core.mjs';
 import {ozonUnitEvidence} from './unit-sku-evidence.mjs';
 import {analyzeAds} from './marketplace-advice-ads.mjs';
-import {analyzePrices} from './marketplace-advice-price.mjs?v=20261230-evidence';
+import {analyzePrices} from './marketplace-advice-price.mjs?v=20261230-pricecost';
 import {analyzeSeo} from './marketplace-advice-seo.mjs';
 import {analyzeSupply} from './marketplace-advice-supply.mjs';
 const int=Number.isSafeInteger, nn=v=>int(v)&&v>=0, str=v=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=200;
@@ -12,18 +12,51 @@ export const MARKET_LABEL={wb:'Wildberries',ozon:'Ozon'};
 const statuses={ready:'Данные подтверждены в указанных границах',calculated:'Расчёт по заданным условиям',partial:'Частичные данные',unavailable:'Нет достаточных данных',missing:'Нет достаточных данных'};
 const empty=()=>({items:[],source:null,observedAt:null,month:null,status:'unavailable'});
 const safeRows=rows=>Array.isArray(rows)&&rows.length<=1200&&rows.every(r=>str(r?.sku)&&nn(r.sold)&&nn(r.returned))&&new Set(rows.map(r=>r.sku)).size===rows.length;
+// Reuse the exact per-SKU costs already used by the reconciled finance engine.
+ // These are retrospective averages, NOT new/current cost registry entries.
+function historicalAppliedCosts(market,month,raw,rows){
+ const out=new Map(),a=raw?.apiContribution;
+ if(!Array.isArray(a?.skuAnalytics))return out;
+ const by=new Map(a.skuAnalytics.map(x=>[String(x.sku),x]));
+ if(by.size!==a.skuAnalytics.length)return out;
+ for(const x of rows){
+  const r=by.get(x.sku);
+  if(!r||r.costComplete!==true||r.soldUnits!==x.sold||x.sold<=0||
+     !nn(r.knownSoldCostKopecks)||r.knownSoldCostKopecks<=0)continue;
+  const avg=Math.round(r.knownSoldCostKopecks/x.sold);
+  if(!nn(avg)||avg===0)continue;
+  let evidence;
+  if(market==='ozon'){
+    if(a.source!=='OZON_SELLER_API'||a.month!==month||!Array.isArray(a.carriedCostSkus))continue;
+    evidence='Средняя себестоимость, применённая финансовым расчётом Ozon за '+month+
+     (a.carriedCostSkus.map(String).includes(x.sku)?'; перенесённая историческая оценка, актуальность не подтверждена':'; датированный реестр / согласованный справочник, не текущая себестоимость');
+  }else{
+    if(a.source!=='WB_API_AND_OWNER_COST_REFERENCES'||!Array.isArray(a.costLines))continue;
+    const lines=a.costLines.filter(l=>l.vendorCode===x.sku);
+    if(!lines.length||lines.some(l=>!nn(l.soldUnits)||!nn(l.unitCostKopecks)||!['dated_confirmed','october_reference','owner_model_reference'].includes(l.source))||
+       lines.reduce((v,l)=>v+l.soldUnits,0)!==x.sold||
+       lines.reduce((v,l)=>v+l.soldUnits*l.unitCostKopecks,0)!==r.knownSoldCostKopecks)continue;
+    const dates=lines.every(l=>l.source==='dated_confirmed');
+    evidence='Средняя себестоимость, применённая финансовым расчётом WB за '+month+
+     (dates?'; датированный реестр, не текущая себестоимость':'; включает справочную оценку, актуальность не подтверждена');
+  }
+  out.set(x.sku,{historicalAppliedCostKopecks:avg,historicalAppliedCostEvidence:evidence});
+ }
+ return out;
+}
 /** Only period-matched source facts. Selling price is not inferred from payout or revenue. */
 export function marketFinanceEvidence(market,month,raw,observedAt=null){
  if(!MARKET_LABEL[market]||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month||''))return empty();
  const a=market==='ozon'?adaptOzon(month,raw):adaptWb(month,raw);
  if(market==='ozon'&&raw?.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&raw?.configuration?.month?.month===month&&(!a.rows?.length||a.status==='unavailable')){const f=ownerOzonReportEvidence(raw.configuration.month,observedAt);if(f.control)return f;}
  if(a.status==='unavailable'||!safeRows(a.rows))return empty();
+ const applied=historicalAppliedCosts(market,month,raw,a.rows);
  let historical=new Map();
  if(market==='ozon')historical=new Map(ozonUnitEvidence(month,raw).map(x=>[x.sku,x]));
  const source=(market==='ozon'?'Ozon: начисления/финансовый API':'WB: сохранённые отчёты')+' · '+month+' · '+(a.status==='api_partial'?'неполный период':a.status==='source_report'?'по отчёту':'по API');
  return {month,source,observedAt,status:a.status,items:a.rows.map(x=>{
  const c=historical.get(x.sku),contribution=int(x.margin)&&str(x.basis)?x.margin:null;
- return {sku:x.sku,name:typeof x.name==='string'?x.name:'',soldUnits:x.sold,returnedUnits:x.returned,contributionKopecks:contribution,
+ return {sku:x.sku,name:typeof x.name==='string'?x.name:'',...applied.get(x.sku),soldUnits:x.sold,returnedUnits:x.returned,contributionKopecks:contribution,
  contributionEvidence:contribution===null?null:x.basis+' · '+month+'; '+(a.status==='api_partial'?'неполный период':'исторический расчёт')+'; до итоговой налоговой сверки',
  costKopecks:nn(c?.historicalCostKopecks)?c.historicalCostKopecks:null,
  costEvidence:nn(c?.historicalCostKopecks)?'Датированная себестоимость в сверенном XLSX · '+month:null};
@@ -58,9 +91,9 @@ export function marketCardEvidence(market,raw,observedAt=null){
  if(!valid)return failure;
  const items=raw.items.map(x=>({id:market==='wb'?x.vendorCode:String(x.sku??''),title:market==='wb'?x.title:x.name,titleVerified:true,...(market==='wb'&&x.fieldsVerified===true?{fieldsVerified:true,
  description:x.description,characteristics:x.characteristics}:{}),
- ...(market==='ozon'&&nn(x.priceKopecks)&&x.priceKopecks>0&&typeof x.priceEvidence==='string'?{priceKopecks:x.priceKopecks,priceEvidence:x.priceEvidence}:{})})).filter(x=>str(x.id)&&typeof x.title==='string'&&x.title.trim());
+ ...(nn(x.priceKopecks)&&x.priceKopecks>0&&typeof x.priceEvidence==='string'?{priceKopecks:x.priceKopecks,priceEvidence:x.priceEvidence}:{})})).filter(x=>str(x.id)&&typeof x.title==='string'&&x.title.trim());
  if(items.length!==raw.items.length||new Set(items.map(x=>x.id)).size!==items.length)return failure;
- return {items,source:market==='wb'?'WB Content API · карточки финансовых артикулов, выборка':'Ozon Seller API · текущие названия SKU из выбранного отчёта, не весь каталог',observedAt:market==='ozon'&&Number.isFinite(raw.asOfMs)?new Date(raw.asOfMs).toISOString():observedAt};
+ return {items,livePriceStatus:typeof raw.livePriceStatus==='string'?raw.livePriceStatus:null,source:market==='wb'?'WB Content API · карточки финансовых артикулов, выборка':'Ozon Seller API · текущие названия SKU из выбранного отчёта, не весь каталог',observedAt:market==='ozon'&&Number.isFinite(raw.asOfMs)?new Date(raw.asOfMs).toISOString():observedAt};
 }
 export function buildMarketplaceCenter({marketing,finance,cards,inventory}={}){
  const by={};

@@ -84,7 +84,7 @@ export function analyzePrices({market,items,source,observedAt}={}){
  if(!validMarket(market)||!Array.isArray(items)||!items.length){result.missing.push('Точные артикулы, начисления, себестоимость и условия цены');return result;}
  const unique=new Map();
  for(const i of items)if(hasExactSku(i))unique.set(i.sku,(unique.get(i.sku)||0)+1);
- let valid=0,actual=0,scenarios=0,negative=0,knownFactRows=0,promoCount=0,actualPrices=0;
+ let valid=0,actual=0,scenarios=0,negative=0,knownFactRows=0,promoCount=0,actualPrices=0,appliedCosts=0;
  const missing=new Set();
  for(const i of items){
   if(!hasExactSku(i)||unique.get(i.sku)!==1){missing.add('Отсутствующий либо повторяющийся точный SKU: требуется сверка идентичности');continue;}
@@ -96,6 +96,7 @@ export function analyzePrices({market,items,source,observedAt}={}){
   const facts=[];
   if(price!==null){actualPrices++;facts.push('Цена продавца: '+fmt(price)+' ('+i.priceEvidence+')');}
   else missing.add('Цена продавца с источником по SKU');
+  if(money(i.historicalAppliedCostKopecks)&&i.historicalAppliedCostKopecks>0&&text(i.historicalAppliedCostEvidence)){appliedCosts++;facts.push('Средняя себестоимость в отчёте: '+fmt(i.historicalAppliedCostKopecks)+' ('+i.historicalAppliedCostEvidence+')');}
   if(cost!==null)facts.push('Себестоимость за штуку: '+fmt(cost)+' ('+i.costEvidence+')');
   else missing.add('Точная себестоимость с подтверждённой привязкой SKU');
   if(money(i.soldUnits))facts.push('Выкупы за период: '+i.soldUnits);
@@ -131,7 +132,8 @@ export function analyzePrices({market,items,source,observedAt}={}){
   {label:'Отрицательный вклад',value:negative,detail:'Только позиции с известным историческим вкладом'},
   {label:'Расчёты цены',value:scenarios,detail:'Явные сценарии, не фактическая прибыль'},
   {label:'Расчёты акций',value:promoCount,detail:'Без изменения акций в кабинете'},
-  {label:'Текущая цена известна',value:actualPrices,detail:'Подтверждённая цена предложения, не выплата'}
+  {label:'Текущая цена известна',value:actualPrices,detail:'Подтверждённая цена предложения, не выплата'},
+  {label:'Себестоимость из отчёта',value:appliedCosts,detail:'Уже применённая, историческая; не новая запись в реестре'}
  ];
  result.missing=[...missing];return result;
 }
