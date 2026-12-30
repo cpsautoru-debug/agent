@@ -1,5 +1,6 @@
 export const sectionForRoute=route=>{
  if(['dashboard','overview'].includes(route))return 'dashboard';
+ if(route==='cehMarketplace')return 'analytics';
  if(['finance','ozonProfit','ozonFinance','wbFinance','yandexFinance'].includes(route))return 'finance';
  if(['agents','departments','workflow','studio','connections'].includes(route))return 'agents';
  return ['orders','production','warehouse','orchestrator','analytics','contentFactory'].includes(route)?route:'dashboard';
@@ -36,5 +37,5 @@ if(typeof document!=='undefined'){
 
 // Keep the previous office functional if an asset is unavailable.
 if(typeof window!=='undefined'&&typeof document!=='undefined'&&document.getElementById('officeHome')&&document.body?.prepend){
- import('./ceh-v2.mjs?v=20261229-workspace-r2').catch(()=>console.warn('ЦЕХ AI · доступен базовый офис'));
+ import('./ceh-v2.mjs?v=20261230-marketplace-center').catch(()=>console.warn('ЦЕХ AI · доступен базовый офис'));
 }

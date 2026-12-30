@@ -1,3 +1,4 @@
+import {marketFinanceEvidence} from './marketplace-center.mjs?v=20261230-center';
 import {consolidateBusinessPnl,calculateMarketplaceManagementScenario} from './consolidated-pnl-core.mjs?v=20261125-accounted-scenario';
 import {summarizeOzonProvisionalProfit} from './ozon-provisional-profit.mjs';
 import {validateDashboardWbMonth} from './wb-month-settlement-ui.mjs';
@@ -526,7 +527,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
   if(notice)notice.textContent='Обновляем Ozon, Wildberries и Яндекс за '+month+'…';
   const base={month,channels:{},sharedExpenses:[],taxes:[],
     completeSources:false};
-  const interim={revenueBasis:{}};
+  const interim={revenueBasis:{},marketplaceEvidence:{}};
   const sourceNotes={
     ozon:'Ожидает расчёт по сверенным данным.',
     wb:'Данные прибыли пока не подтверждены.',
@@ -619,6 +620,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
        signal:AbortSignal.timeout(16000)});
       if(!response.ok)throw Error('source_unavailable');
       const data=await response.json();
+      interim.marketplaceEvidence.ozon=marketFinanceEvidence('ozon',month,data,new Date().toISOString());
       const api=data.apiContribution;
       if(month>='2026-11'&&api?.month===month&&api.source==='OZON_SELLER_API'&&
         api.target==='ce9dd331-929d-4c3e-9073-368de3346bc9'&&api.periodClosed===true&&api.expectedDays===new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate()&&api.coveredDays===api.expectedDays&&
@@ -663,6 +665,7 @@ export function attachBusinessPnl({documentRef=document,fetcher=fetch}={}){
        signal:AbortSignal.timeout(16000)});
       if(!response.ok)throw Error('wb_month_settlement_unavailable');
       const raw=await response.json();
+      interim.marketplaceEvidence.wb=marketFinanceEvidence('wb',month,raw,new Date().toISOString());
       if(raw.code==='wb_month_settlement'&&raw.month===month&&raw.readOnly===true&&Number.isSafeInteger(raw.partialAfterWbChargesKopecks))interim.wbSettlement={month,amountKopecks:raw.partialAfterWbChargesKopecks,covered:raw.reportPeriodCovered===true&&raw.settlementReconciled===true};
       if(raw.month===month&&raw.apiContribution?.finalProfitVerified===false&&raw.apiContribution?.status==='provisional'&&raw.apiContribution?.missingArticles?.length===0&&Number.isSafeInteger(raw.apiContribution.contributionKopecks))interim.wbApi={...raw.apiContribution,month};
       interim.wbFullPeriod=raw.month===month&&raw.reportPeriodCovered===true&&raw.settlementReconciled===true;

@@ -1,3 +1,4 @@
+import {buildMarketplaceCenter,renderMarketplaceCenter,marketCardEvidence} from './marketplace-center.mjs?v=20261230-center';
 import {financialAnalysis} from './ceh-finance-analysis.mjs?v=20261229-finance';
 import {mountSocialMarketing,clearSocialMarketingCache} from './social-marketing.mjs?v=20261229-social';
 import {channelEvidence} from './ceh-live-metrics.mjs?v=20261229-sad-partial';
@@ -10,7 +11,7 @@ const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0),total=o=>o.count*o.unit;
 const C='https://ceh63-overview.cpsautoru.chatgpt.site/?v=2',customerPath=location.origin+'/ceh-start.html',old='https://autosklad63-office.sunsetbear9.chatgpt.site/';
 const stages=['Заявка','Принят','Раскрой','Пошив','ОТК','Упаковка','Готов','Отгружен','Отменён'];
 const route=()=>location.hash.slice(1).split('/')[0]||'dashboard';
-const titles={dashboard:'Обзор',cehAds:'Маркетинг',cehSales:'Продажи',cehPeople:'Клиенты',orders:'Заказы',cehStaff:'Сотрудники',cehDocs:'Документы',finance:'Финансы',analytics:'Аналитика'};
+const titles={dashboard:'Обзор',cehAds:'Маркетинг',cehMarketplace:'Маркетплейсы',cehSales:'Продажи',cehPeople:'Клиенты',orders:'Заказы',cehStaff:'Сотрудники',cehDocs:'Документы',finance:'Финансы',analytics:'Аналитика'};
 const pages={cehMap:'Карта компании',cehTasks:'Задачи',cehDirect:'Прямые заказы',...titles};
 const links={production:'Производство',warehouse:'Склад',contentFactory:'Контент-завод',agents:'ИИ-команда',studio:'Контент-студия',connections:'Подключения',departments:'Отделы',workflow:'Путь заказа',ozonProfit:'Прибыль Ozon',wbFinance:'Wildberries',yandexFinance:'Яндекс Маркет',ozonFinance:'Начисления Ozon',orchestrator:'Георгий · WB и Ozon'};
 const link=(r,t=pages[r]||links[r],hot=false)=>'<a class="'+(hot?'hot':'')+'" href="#'+r+'">'+e(t)+'</a>';
@@ -59,7 +60,7 @@ function install(){
   addBar('production',link('cehDirect','Этапы прямых заказов')+link('orders')+link('warehouse'));
   addBar('agents',link('cehStaff')+ext(old+'#vk','ВК-агент')+link('contentFactory'));
   addBar('finance',btn('Сверка прямых заказов','ledger')+link('cehDocs'));
-  addBar('analytics',link('cehAds')+link('cehDirect'));
+  addBar('analytics',link('cehAds')+link('cehMarketplace','Центр маркетплейсов',true)+link('cehDirect'));
   const geo=$('[data-section="orchestrator"]');
   if(geo){geo.querySelector('h1').textContent='Георгий';geo.querySelector('h2').textContent='Спросить Георгия';$('#orchestratorAnswer')?.setAttribute('aria-label','Ответ Георгия')}
   document.addEventListener('click',handle);
@@ -68,7 +69,7 @@ function install(){
   document.addEventListener('office:orders-rendered',ev=>{orders=ev.detail;repaint()});
   document.addEventListener('office:pnl-rendered',ev=>{financial=ev.detail;repaint()});
   window.addEventListener('ms:production-inventory-ready',ev=>{inventory=ev.detail;repaint()});
-  const observer=new MutationObserver(()=>{if(!$('#officeAuthLogin').hidden){generation++;ready=false;journalComplete=false;state='Войдите через Google';data=[];orders=inventory=financial=null;marketingView=null;marketingLoadedAt=0;clearSocialMarketingCache();d.close();draw()}else if(!$('#officeAuthLogout').hidden&&!ready)load()});
+  const observer=new MutationObserver(()=>{if(!$('#officeAuthLogin').hidden){generation++;ready=false;journalComplete=false;state='Войдите через Google';data=[];orders=inventory=financial=null;marketingView=null;marketingLoadedAt=0;marketplaceCards={};marketplaceCardsAt=0;marketplaceCardsBusy=false;marketplaceCardsNote='';clearSocialMarketingCache();d.close();draw()}else if(!$('#officeAuthLogout').hidden&&!ready)load()});
   observer.observe(auth,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
   draw();if($('#officeAuthLogin').hidden)load();else{state='Войдите через Google';draw()}
  };
@@ -121,7 +122,7 @@ function home(){
  const income='<section class="panel2 green">'+spread('<b>'+(valid?'Чистая прибыль':'Расчётная прибыль')+'</b>','<small>'+e(month)+'</small>')+'<div class="amount">'+rub(profit)+'</div><p>'+(valid?'Сверка завершена':known?'Предварительно · сверка не завершена':Number.isSafeInteger(financeEvidence.knownContributionKopecks)?'Известный вклад '+rub(financeEvidence.knownContributionKopecks)+' · '+financeEvidence.knownCount+' из 3 площадок, до общих расходов и АУСН':'Нужны данные финансовой сводки')+'</p>'+(known?meter(profit/500000)+'<small>Цель 500 000 ₽ · '+Math.round(profit/500000)+'%</small>':'')+buttons(link('finance'),btn('Период','period'))+'</section>';
  const channelRows=channelEvidence(financial,month);
  const channelPanel=box('Финансы по площадкам · '+month,(channelRows.length?channelRows.map(c=>line(c.name,'<strong>'+rub(c.value)+'</strong>',c.note)).join(''):'<p>Загружаем финансовые источники выбранного месяца…</p>')+'<p>Суммы разных типов не складываются. Чистая прибыль показывается только после общей сверки.</p>'+buttons(link('finance','Детальная сверка'),btn('Период','period')));
- const summary='<section class="panel2 main2"><small>АвтоСклад63 · '+e(daily)+'</small><h1>'+(ready?'Добрый день, Антон':'Рабочий кабинет')+'</h1><p>'+e(detail)+'</p>'+buttons(btn('Сводка Георгия','geo',true),btn('Утро руководителя','morning'),link('cehMap'))+'<div class="line">'+link('cehSales','Заявки')+link('orders')+link('production','Цех')+link('warehouse')+link('finance')+'</div></section>';
+ const summary='<section class="panel2 main2"><small>АвтоСклад63 · '+e(daily)+'</small><h1>'+(ready?'Добрый день, Антон':'Рабочий кабинет')+'</h1><p>'+e(detail)+'</p>'+buttons(btn('Сводка Георгия','geo',true),btn('Утро руководителя','morning'),link('cehMarketplace','Центр маркетплейсов',true),link('cehMap'))+'<div class="line">'+link('cehSales','Заявки')+link('orders')+link('production','Цех')+link('warehouse')+link('finance')+'</div></section>';
  return '<div class="grid hero">'+summary+income+'</div>'+channelPanel+'<div class="grid four">'+tile('orders','Маркетплейсы и каналы',queue?.length??'—',queue?(full&&!orders?.data?.operationalQueueTruncated?'Оперативная выборка · не все продажи':'Оперативная выборка неполная'):'Очередь не загружена','teal')+tile('cehDirect','Прямые заказы',ready?register().filter(active).length:'—','Только новый журнал, не все каналы','blue')+tile('warehouse/low','Материалы ниже 40 м',stock?low:'—',stock?(inventory.complete?'Строк ниже порога':'Неполная выборка'):'Открыть остатки','pink')+tile('orders','Требуют уточнения',need??'—','В загруженной очереди')+'</div>'+pair(chart(),box('Решите сегодня',alerts.slice(0,4).join('')||'<p>По загруженным данным замечаний нет.</p>'))+departmentOverview()+buttons(link('cehTasks','Все задачи и проверки'),link('agents'),link('connections'),btn('Обновить журнал','reload'))
 }
 const mapItems=[
@@ -197,13 +198,50 @@ function marketingLiveContent(){
 }
 function updateMarketingView(){const root=$('#cehMarketingLive');if(root){root.innerHTML=marketingLiveContent();const input=$('#cehMarketingMonth');if(input)input.onchange=()=>{if(input.value&&input.value!==marketingMonth){marketingMonth=input.value;marketingLoadedAt=0;marketingError='';updateMarketingView();void loadMarketing()}}}}
 async function loadMarketing(force=false){
- if(route()!=='cehAds'||(!ready&&$('#officeAuthLogout')?.hidden!==false)||marketingLoading||(!force&&marketingLoadedAt&&Date.now()-marketingLoadedAt<300000))return;
- const month=marketingMonth;marketingLoading=true;marketingError='';updateMarketingView();
- try{const r=await fetch('/api/marketing/summary?month='+encodeURIComponent(month),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(40000)});const data=await r.json();if(!r.ok||data.code!=='marketing_summary'||data.month!==month||data.readOnly!==true)throw Error(data.code||'source_unavailable');if(month===marketingMonth){marketingView=data;marketingLoadedAt=Date.now()}}
- catch(err){if(month===marketingMonth){marketingError='Не удалось обновить данные источников. '+(err.message==='owner_access_unavailable'?'База офиса временно недоступна.':'Повторите позже.');marketingLoadedAt=Date.now()}}
- finally{marketingLoading=false;if(route()==='cehAds'){updateMarketingView();if(month!==marketingMonth)void loadMarketing()}}
+ if(!['cehAds','cehMarketplace'].includes(route())||(!ready&&$('#officeAuthLogout')?.hidden!==false)||marketingLoading||(!force&&marketingLoadedAt&&Date.now()-marketingLoadedAt<300000))return;
+ const month=marketingMonth,requestGeneration=generation;marketingLoading=true;marketingError='';updateMarketingView();updateMarketplaceView();
+ try{const r=await fetch('/api/marketing/summary?month='+encodeURIComponent(month),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(40000)});const data=await r.json();if(!r.ok||data.code!=='marketing_summary'||data.month!==month||data.readOnly!==true)throw Error(data.code||'source_unavailable');if(month===marketingMonth&&requestGeneration===generation&&$('#officeAuthLogout')?.hidden===false){marketingView=data;marketingLoadedAt=Date.now()}}
+ catch(err){if(month===marketingMonth&&requestGeneration===generation){marketingError='Не удалось обновить данные источников. '+(err.message==='owner_access_unavailable'?'База офиса временно недоступна.':'Повторите позже.');marketingLoadedAt=Date.now()}}
+ finally{marketingLoading=false;if(['cehAds','cehMarketplace'].includes(route())){updateMarketingView();updateMarketplaceView();if(month!==marketingMonth)void loadMarketing()}}
 }
 
+let marketplaceCards={},marketplaceCardsAt=0,marketplaceCardsBusy=false,marketplaceCardsNote='',marketplaceFilter='all',marketplaceModule='all';
+const marketplaceOwner=()=>$('#officeAuthLogout')?.hidden===false;
+function marketplaceContent(){
+ if(!marketplaceOwner())return '<section class="panel2"><h2>Закрытый центр маркетплейсов</h2><p>Войдите в кабинет владельца. Финансовые данные не показаны.</p></section>';
+ const v=marketingView?.month===marketingMonth?marketingView:null;
+ const evidence=financial?.interim?.marketplaceEvidence||{};
+ const model=buildMarketplaceCenter({marketing:v,finance:evidence,cards:marketplaceCards,inventory});
+ const opt=(val,title,chosen)=>'<option value="'+e(val)+'"'+(val===chosen?' selected':'')+'>'+e(title)+'</option>';
+ return '<section class="panel2"><h2>Центр управления Ozon и Wildberries</h2><p>8 навыков · 4 направления · только чтение. Расчёты выполняются на уже полученных данных без новых фоновых задач. Рекомендации не меняют цены, рекламу, карточки или склад.</p>'+
+ '<div class="buttons"><label>Реклама <input type="month" id="cehCenterMonth" max="'+e(today().slice(0,7))+'" value="'+e(marketingMonth)+'"></label>'+btn(marketingLoading?'Загрузка…':'Обновить рекламу','marketing-refresh',true)+btn(marketplaceCardsBusy?'Загрузка карточек…':'Обновить карточки SEO','marketplace-cards',true)+link('finance','Период финансов и сверка')+link('warehouse','Остатки')+'</div>'+
+ '<p>Период рекламы: '+e(model.marketingPeriod||'ожидаем источник')+' · финансы: '+e(financial?.pnl?.month||'ожидаем источник')+'. Периоды не смешиваются.</p>'+
+ (marketingError?'<p class="warn">'+e(marketingError)+'</p>':'')+(marketplaceCardsNote?'<p>'+e(marketplaceCardsNote)+'</p>':'')+
+ (model.inventory?'<p>МойСклад: '+e(model.inventory.low)+' строк материалов ниже 40 м'+(model.inventory.complete?'':' · выборка неполная')+'. Это не остаток готовых товаров по складам маркетплейсов.</p>':'<p>Остатки материалов пока не подтверждены.</p>')+
+ '<div class="buttons"><label>Площадка <select id="cehMarketFilter">'+opt('all','Все',marketplaceFilter)+opt('ozon','Ozon',marketplaceFilter)+opt('wb','Wildberries',marketplaceFilter)+'</select></label><label>Раздел <select id="cehMarketModule">'+opt('all','Все навыки',marketplaceModule)+opt('ads','Реклама',marketplaceModule)+opt('price','Цены и акции',marketplaceModule)+opt('seo','SEO',marketplaceModule)+opt('supply','Поставки',marketplaceModule)+'</select></label></div><p>Для полного прогноза нужны подтверждённые дни наличия, остатки, товары в пути и условия каждой площадки. Недостающие цифры не заменяются нулём.</p></section>'+renderMarketplaceCenter(model,{market:marketplaceFilter,module:marketplaceModule});
+}
+function marketplace(){return '<div id="cehMarketplaceRoot">'+marketplaceContent()+'</div>'}
+function updateMarketplaceView(){
+ const root=$('#cehMarketplaceRoot');if(!root)return;root.innerHTML=marketplaceContent();
+ const m=$('#cehCenterMonth');if(m)m.onchange=()=>{if(m.value&&m.value!==marketingMonth){marketingMonth=m.value;marketingLoadedAt=0;marketingError='';updateMarketplaceView();void loadMarketing()}};
+ const f=$('#cehMarketFilter');if(f)f.onchange=()=>{marketplaceFilter=f.value;updateMarketplaceView()};
+ const n=$('#cehMarketModule');if(n)n.onchange=()=>{marketplaceModule=n.value;updateMarketplaceView()};
+}
+async function loadMarketplaceCards(){
+ if(route()!=='cehMarketplace'||!marketplaceOwner()||marketplaceCardsBusy)return;
+ if(marketplaceCardsAt&&Date.now()-marketplaceCardsAt<1800000){marketplaceCardsNote='Карточки проверялись менее 30 минут назад; повторный запрос не нужен.';updateMarketplaceView();return}
+ const seq=generation;const fm=financial?.pnl?.month;
+ const month=/^20\d{2}-(0[1-9]|1[0-2])$/.test(fm||'')?fm:marketingMonth;
+ marketplaceCardsBusy=true;marketplaceCardsNote='Проверяем текущие названия карточек, по одному ограниченному запросу на площадку…';updateMarketplaceView();
+ const paths=[['ozon','/api/finance/ozon-accrual-sku-cards?month='+encodeURIComponent(month)+'&all=1'],['wb','/api/finance/wb-content-cards']];
+ const next={},notes=[];
+ try{for(const [market,path] of paths){
+ if(seq!==generation||!marketplaceOwner())return;
+ try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error();const d=marketCardEvidence(market,await r.json(),new Date().toISOString());if(!d.source)throw Error();next[market]=d;notes.push(market+': '+d.items.length+' карточек (выборка)');}catch{notes.push(market+': карточки недоступны; не считаем это пустым каталогом')}
+ }
+ if(seq===generation&&marketplaceOwner()){marketplaceCards=next;marketplaceCardsAt=Date.now();marketplaceCardsNote=notes.join(' · ')}
+ }finally{marketplaceCardsBusy=false;updateMarketplaceView()}
+}
 function marketing(){
  const ads=data.filter(x=>x.kind==='ad'),ord=register();
  const channels=new Set([...ord,...ads].map(x=>x.channel));
@@ -214,13 +252,13 @@ function marketing(){
  return '<section class="panel2" id="cehMarketingLive">'+marketingLiveContent()+'</section><section id="cxSocialMarketing" class="panel2"></section>'+pair(box('Прямые каналы · ручной журнал',buttons(btn('Учесть рекламу','new:ad',true),link('cehSales'))+(rows||empty('Добавьте расходы и укажите канал в заявке.'))+ads.map(a=>line(a.product,btn(rub(a.unit),'edit:'+a.id),a.channel+' · '+nice(a.created))).join('')),box('Продвижение',buttons(link('contentFactory','Контент-завод',true),link('studio'),link('analytics','Аналитика и ставки'),ext(old+'#vk','ВК-агент'),ext('https://autosklad63-instagram.cpsautoru.workers.dev/panel','Instagram'))))
 }
 function renderCustom(r){
- const views={cehMap:map,cehSales:sales,cehDirect:sales,cehPeople:customers,cehStaff:staff,cehAds:marketing,
+ const views={cehMap:map,cehSales:sales,cehDirect:sales,cehPeople:customers,cehStaff:staff,cehAds:marketing,cehMarketplace:marketplace,
  cehDocs:()=>box('Документы по прямым заказам','<p>Черновики для проверки и печати. Заполните реквизиты сторон перед использованием.</p>'+buttons(btn('Новый заказ','new:order',true))+(register().filter(activeDoc).map(x=>line(x.customer,btn('Подготовить','doc:'+x.id,true),x.product+' · '+nice(x.created))).join('')||empty('Нет заказов.'))),
  cehTasks:()=>box('Приоритеты и поручения',buttons(btn('Добавить задачу','new:task',true))+issues().join('')+data.filter(x=>x.kind==='task'&&x.stage==='Готово').map(x=>line('Выполнено · '+x.product,btn('Открыть','edit:'+x.id))).join(''))};
  return spread('<h1>'+e(pages[r])+'</h1>',link('dashboard'))+status()+views[r]()
 }
 const activeDoc=x=>x.stage!=='Отменён';
-function repaint(){panel.innerHTML=home();if(route()==='cehTasks')draw()}
+function repaint(){panel.innerHTML=home();if(route()==='cehTasks')draw();if(route()==='cehMarketplace')updateMarketplaceView()}
 function draw(){
  const r=route(),custom=r.startsWith('ceh')&&Object.hasOwn(pages,r),homePage=['overview','dashboard'].includes(r);
  for(const x of document.querySelectorAll('.content>.page[data-section^="ceh"]')){x.hidden=x.dataset.section!==r;if(!x.hidden)x.innerHTML=renderCustom(r);else x.replaceChildren()}
@@ -234,6 +272,7 @@ function draw(){
  }
  document.title=(pages[r]||links[r]||'Обзор')+' · ЦЕХ AI 2.0';
  if(r==='cehAds'){updateMarketingView();void loadMarketing();if(ready&&$('#cxSocialMarketing'))mountSocialMarketing($('#cxSocialMarketing'))}
+ if(r==='cehMarketplace'){updateMarketplaceView();void loadMarketing()}
  const q=$('#cxSearch'),s=$('#cxStep');if(q&&s){q.oninput=s.onchange=()=>{search=q.value;filter=s.value;$('#cxList').innerHTML=orderList()}}
 }
 const field=(name,title,value='',type='text',extra='')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" value="'+e(value)+'" maxlength="180" '+extra+'></label>';
@@ -283,6 +322,7 @@ function handle(ev){
  if(cmd==='reload'){d.close();load()}
  if(cmd==='geo')geo();
  if(cmd==='marketing-refresh')void loadMarketing(true);
+ if(cmd==='marketplace-cards')void loadMarketplaceCards();
  if(cmd==='morning')morning();
  if(cmd==='ask'){d.close();location.hash='orchestrator'}
  if(cmd==='chart'){chartDays=Number(id);repaint()}
