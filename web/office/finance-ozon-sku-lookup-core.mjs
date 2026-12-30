@@ -49,8 +49,16 @@ export function validateOzonSellerProductInfo(data,requestedSkus){
     if(!validText(name,500)||!validText(offer,250)||
       found.has(sku))
       throw Error('ozon_seller_products_invalid');
+    // Offer price only; never interpret marketplace credits or payout as price.
+    // Accept an explicitly identified ruble currency and exact decimal amount.
+    const priceText=typeof x.price==='string'?x.price:'';
+    const isRub=['RUB','RUR'].includes(x.currency_code);
+    const price=isRub&&/^\d{1,12}(?:\.\d{1,2})?$/.test(priceText)?
+      Number(priceText.split('.')[0])*100+Number((priceText.split('.')[1]||'').padEnd(2,'0')):null;
+    const priceEvidence=Number.isSafeInteger(price)&&price>0&&x.is_archived!==true?
+      {priceKopecks:price,priceEvidence:'Ozon Seller API /v3/product/info/list: текущая цена предложения, RUB'}:{};
     found.set(sku,{
-      sku,name,offerId:offer,
+      sku,name,offerId:offer,...priceEvidence,
       productId:Number.isSafeInteger(x.id)&&x.id>0?x.id:null,
       archived:x.is_archived===true,
       source:'ozon_seller_api_current_catalog',

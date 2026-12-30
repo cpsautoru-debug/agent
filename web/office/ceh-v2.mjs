@@ -1,4 +1,4 @@
-import {buildMarketplaceCenter,renderMarketplaceCenter,marketCardEvidence} from './marketplace-center.mjs?v=20261230-center';
+import {buildMarketplaceCenter,renderMarketplaceCenter,marketCardEvidence} from './marketplace-center.mjs?v=20261230-center-evidence';
 import {financialAnalysis} from './ceh-finance-analysis.mjs?v=20261229-finance';
 import {mountSocialMarketing,clearSocialMarketingCache} from './social-marketing.mjs?v=20261229-social';
 import {channelEvidence} from './ceh-live-metrics.mjs?v=20261229-sad-partial';

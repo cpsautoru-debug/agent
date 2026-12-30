@@ -84,7 +84,7 @@ export function analyzePrices({market,items,source,observedAt}={}){
  if(!validMarket(market)||!Array.isArray(items)||!items.length){result.missing.push('Точные артикулы, начисления, себестоимость и условия цены');return result;}
  const unique=new Map();
  for(const i of items)if(hasExactSku(i))unique.set(i.sku,(unique.get(i.sku)||0)+1);
- let valid=0,actual=0,scenarios=0,negative=0,knownFactRows=0,promoCount=0;
+ let valid=0,actual=0,scenarios=0,negative=0,knownFactRows=0,promoCount=0,actualPrices=0;
  const missing=new Set();
  for(const i of items){
   if(!hasExactSku(i)||unique.get(i.sku)!==1){missing.add('Отсутствующий либо повторяющийся точный SKU: требуется сверка идентичности');continue;}
@@ -94,7 +94,7 @@ export function analyzePrices({market,items,source,observedAt}={}){
   const price=positive(i.priceKopecks)&&text(i.priceEvidence)?i.priceKopecks:null;
   const contribution=int(i.contributionKopecks)&&text(i.contributionEvidence)?i.contributionKopecks:null;
   const facts=[];
-  if(price!==null)facts.push('Цена продавца: '+fmt(price)+' ('+i.priceEvidence+')');
+  if(price!==null){actualPrices++;facts.push('Цена продавца: '+fmt(price)+' ('+i.priceEvidence+')');}
   else missing.add('Цена продавца с источником по SKU');
   if(cost!==null)facts.push('Себестоимость за штуку: '+fmt(cost)+' ('+i.costEvidence+')');
   else missing.add('Точная себестоимость с подтверждённой привязкой SKU');
@@ -130,7 +130,8 @@ export function analyzePrices({market,items,source,observedAt}={}){
   {label:'Исторический вклад известен',value:actual,detail:'Не чистая прибыль; область расходов указана в строке'},
   {label:'Отрицательный вклад',value:negative,detail:'Только позиции с известным историческим вкладом'},
   {label:'Расчёты цены',value:scenarios,detail:'Явные сценарии, не фактическая прибыль'},
-  {label:'Расчёты акций',value:promoCount,detail:'Без изменения акций в кабинете'}
+  {label:'Расчёты акций',value:promoCount,detail:'Без изменения акций в кабинете'},
+  {label:'Текущая цена известна',value:actualPrices,detail:'Подтверждённая цена предложения, не выплата'}
  ];
  result.missing=[...missing];return result;
 }

@@ -16,6 +16,25 @@ export function inspectWbCardsPage(payload,codes){
     // A WB card may have no title or a generic title; it must not be
     // fabricated from subjectName or guessed from vendorCode.
     if(!safeText(card.title,600))continue;
+    // Project only text fields already returned by the official Content API.
+    // Missing/malformed fields remain absent; never report them as empty.
+    const fields={};
+    if(typeof card.description==='string'&&card.description.length<=50000)
+      fields.description=card.description;
+    if(Array.isArray(card.characteristics)&&card.characteristics.length<=300){
+      const attrs=Object.create(null);let valid=true;
+      const scalar=v=>typeof v==='string'&&v.length<=10000||
+        typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v);
+      for(const c of card.characteristics){
+        if(!safeText(c?.name,200)||Object.hasOwn(attrs,c.name)||
+          !(scalar(c.value)||Array.isArray(c.value)&&c.value.length<=100&&c.value.every(scalar))){
+          valid=false;break;
+        }
+        attrs[c.name]=c.value;
+      }
+      if(valid)fields.characteristics=attrs;
+    }
+    if(Object.keys(fields).length)fields.fieldsVerified=true;
     entries.push({
       vendorCode:card.vendorCode,
       title:card.title,
@@ -23,7 +42,7 @@ export function inspectWbCardsPage(payload,codes){
         card.subjectName:null,
       nmID:Number.isSafeInteger(card.nmID)&&card.nmID>0?
         card.nmID:null,
-      physicalIdentityVerified:false,costTransferred:false
+      ...fields,physicalIdentityVerified:false,costTransferred:false
     });
   }
   return{

@@ -36,3 +36,14 @@ test('rejects incomplete payload, unexpected IDs and duplicate output',()=>{
   assert.throws(()=>finalizeWbCardLookup({codes,found:[
     {vendorCode:'foreign-code'}],complete:true,pages:1}));
 });
+
+test('official description and characteristics remain optional, distinguish empty from missing',()=>{
+  const page=inspectWbCardsPage({cards:[
+    {vendorCode:codes[0],title:'Cover',description:'',characteristics:[{name:'Color',value:['black']}]},
+    {vendorCode:codes[1],title:'Second',characteristics:[{name:'Color',value:{bad:true}}]}
+  ],cursor:{total:2}},codes);
+  assert.equal(page.entries[0].fieldsVerified,true);
+  assert.equal(page.entries[0].description,'');
+  assert.deepEqual(page.entries[0].characteristics.Color,['black']);
+  assert.equal(page.entries[1].fieldsVerified,undefined);
+});

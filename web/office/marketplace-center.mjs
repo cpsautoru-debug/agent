@@ -2,7 +2,7 @@
 import {adaptOzon,adaptWb} from './sales-analytics-core.mjs';
 import {ozonUnitEvidence} from './unit-sku-evidence.mjs';
 import {analyzeAds} from './marketplace-advice-ads.mjs';
-import {analyzePrices} from './marketplace-advice-price.mjs';
+import {analyzePrices} from './marketplace-advice-price.mjs?v=20261230-evidence';
 import {analyzeSeo} from './marketplace-advice-seo.mjs';
 import {analyzeSupply} from './marketplace-advice-supply.mjs';
 const int=Number.isSafeInteger, nn=v=>int(v)&&v>=0, str=v=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=200;
@@ -56,7 +56,9 @@ export function marketCardEvidence(market,raw,observedAt=null){
  if(raw?.readOnly!==true||raw.changedRecords!==0||!Array.isArray(raw.items)||raw.items.length>300)return failure;
  const valid=market==='wb'?raw.code==='wb_content_card_lookup'&&raw.source==='wb_content_api_live'&&raw.accountScope==='connected_wb_content_token_only':market==='ozon'&&raw.code==='ozon_accrual_sku_cards'&&raw.source==='OZON_SELLER_API_CURRENT';
  if(!valid)return failure;
- const items=raw.items.map(x=>({id:market==='wb'?x.vendorCode:String(x.sku??''),title:market==='wb'?x.title:x.name,titleVerified:true})).filter(x=>str(x.id)&&typeof x.title==='string'&&x.title.trim());
+ const items=raw.items.map(x=>({id:market==='wb'?x.vendorCode:String(x.sku??''),title:market==='wb'?x.title:x.name,titleVerified:true,...(market==='wb'&&x.fieldsVerified===true?{fieldsVerified:true,
+ description:x.description,characteristics:x.characteristics}:{}),
+ ...(market==='ozon'&&nn(x.priceKopecks)&&x.priceKopecks>0&&typeof x.priceEvidence==='string'?{priceKopecks:x.priceKopecks,priceEvidence:x.priceEvidence}:{})})).filter(x=>str(x.id)&&typeof x.title==='string'&&x.title.trim());
  if(items.length!==raw.items.length||new Set(items.map(x=>x.id)).size!==items.length)return failure;
  return {items,source:market==='wb'?'WB Content API · карточки финансовых артикулов, выборка':'Ozon Seller API · текущие названия SKU из выбранного отчёта, не весь каталог',observedAt:market==='ozon'&&Number.isFinite(raw.asOfMs)?new Date(raw.asOfMs).toISOString():observedAt};
 }
@@ -64,8 +66,9 @@ export function buildMarketplaceCenter({marketing,finance,cards,inventory}={}){
  const by={};
  for(const market of ['ozon','wb']){
  const f=finance?.[market]||empty(),c=cards?.[market]||{items:[]},a=marketing?.[market];
- const cardNames=new Map(c.items?.map(x=>[String(x.id),x.title])||[]);
- const items=(f.items||[]).map(x=>({...x,name:cardNames.get(x.sku)||x.name}));
+ const cardNames=new Map(c.items?.map(x=>[String(x.id),x])||[]);
+ const items=(f.items||[]).map(x=>{const card=cardNames.get(x.sku);return {...x,name:card?.title||x.name,
+ ...(nn(card?.priceKopecks)&&card.priceKopecks>0&&card.priceEvidence?{priceKopecks:card.priceKopecks,priceEvidence:card.priceEvidence+'; '+(c.observedAt||'дата не предоставлена')}:{})};});
  // SKU sales by channel are not sales by warehouse. No inferred FBS/FBO or availability days.
  const supply=analyzeSupply({market,items:items.map(x=>({sku:x.sku,name:x.name,soldUnits:x.soldUnits,returnedUnits:x.returnedUnits})),source:f.source,observedAt:f.observedAt});
  by[market]={ads:analyzeAds({...a,market,observedAt:marketing?.checkedAt}),price:analyzePrices({market,items,source:f.source,observedAt:f.observedAt}),

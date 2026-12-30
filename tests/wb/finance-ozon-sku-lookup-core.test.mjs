@@ -54,3 +54,12 @@ test('source limits and malformed response fail closed, no implicit pricing',()=
     {items:[]},['1','1']
   ));
 });
+
+test('exact RUB offer price only, no missing currency, no archived, no fractional guess',()=>{
+  const lookup=(price,currency_code,is_archived=false)=>validateOzonSellerProductInfo({items:[{sku:123,name:'Cover',offer_id:'a',price,currency_code,is_archived}]},['123']).items[0];
+  assert.equal(lookup('7900.01','RUB').priceKopecks,790001);
+  assert.equal(lookup('7900.01',undefined).priceKopecks,undefined);
+  assert.equal(lookup('7900.01','USD').priceKopecks,undefined);
+  assert.equal(lookup('7900.001','RUB').priceKopecks,undefined);
+  assert.equal(lookup('7900.01','RUB',true).priceKopecks,undefined);
+});
