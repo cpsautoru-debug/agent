@@ -1,0 +1,42 @@
+name: CEH safe office release acceptance
+on:
+  pull_request:
+    paths:
+      - 'web/office/**'
+      - 'functions/api/ceh/**'
+      - 'functions/api/marketing/**'
+      - 'functions/api/orders/saved-history.js'
+      - 'migrations/office/**'
+      - 'migrations/content/**'
+      - 'tests/ceh/**'
+      - '.github/workflows/ceh-unified-workspace.yml'
+permissions:
+  contents: read
+jobs:
+  targeted-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check web/office/ceh-v2.mjs
+          node --check web/office/office-orders.mjs
+          node --check web/office/office-finance.mjs
+          node --check web/office/sales-analytics.mjs
+          node --test tests/ceh/marketing-evidence.test.mjs tests/ceh/records.test.mjs tests/ceh/finance-analysis.test.mjs tests/ceh/saved-order-history.test.mjs tests/content-factory/social-marketing.test.mjs
+      - name: Verify indexed bounded history using synthetic SQLite
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db=sqlite3.connect(':memory:')
+          db.executescript(Path('migrations/20261125_persistent_order_queue.sql').read_text())
+          db.executescript(Path('migrations/office/0004_order_history_indexes.sql').read_text())
+          date="COALESCE(json_extract(items_json,'$[0].orderTransaction.createdAt'),'')"
+          q=f"SELECT order_key,{date} FROM office_order_queue WHERE source=? AND {date}>=? ORDER BY {date} DESC,order_key DESC LIMIT 51"
+          evidence=' '.join(str(row) for row in db.execute('EXPLAIN QUERY PLAN '+q,('ozon','2026-11-30T20:00:00.000Z')))
+          assert 'office_order_history_source_date_key' in evidence, evidence
+          print(evidence)
+          PY

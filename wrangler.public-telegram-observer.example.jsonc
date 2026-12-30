@@ -1,0 +1,12 @@
+{
+  // Example only. Separate read-only-public collector, do not use publishing secrets.
+  "name": "autosklad63-public-telegram-observer",
+  "main": "workers/content-factory/public-telegram-scheduler.mjs",
+  "compatibility_date": "2026-12-29",
+  "workers_dev": false,
+  "d1_databases": [
+    {"binding":"CONTENT_FACTORY_DB","database_name":"autosklad63-content-factory-test","database_id":"REPLACE_WITH_DEDICATED_CONTENT_DB_ID"}
+  ],
+  "vars":{"CONTENT_PUBLIC_TELEGRAM_ENABLED":"no"},
+  "triggers":{"crons":["30 1 * * *"]}
+}
